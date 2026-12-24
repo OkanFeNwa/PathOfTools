@@ -7,8 +7,5 @@
 *.exe
 *.apk
 *.keystore
-/solver/
-/.solver-git/
 /firma-android.txt
-/hotkeys.json
 *.exe.*
