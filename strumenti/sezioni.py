@@ -267,6 +267,18 @@ NEW_ESSENCES = [
     ("Essence of the Sanguar", "EssenceVampireCorruptedBloodWithEmpoweredSpells1", {"Wand", "Staff"}),
 ]
 JEWELLERY = {"Ring", "Amulet", "Belt"}
+# L'icona di ogni tipo di modificatore, come su PoE2DB: un'immagine del gioco oppure l'oggetto con quel nome (di base, il titolo stesso)
+POE2DB = "https://cdn.poe2db.tw/image/"
+TYPE_ICONS = {
+    "Bloodmarks": "Art/2DItems/Currency/ConquerorsofWraeclast/KaruiBossBloodVial", "Desecrated Modifiers": POE2DB + "item/popup2/desecrated-symbol",
+    "Essence": POE2DB + "Art/2DArt/minimap/player/Essence", "Perfect Essence / Alloy": POE2DB + "Art/2DArt/minimap/player/Essence",
+    "Rune": "Art/2DItems/Currency/Runes/FireRune", "Unique Rune": "Art/2DItems/Currency/Expedition2/ElementalConversionRuneFire",
+    "Soul Core": "Art/2DItems/Currency/SoulCores/GreaterSoulCoreVision", "Abyssal Eye": "Art/2DItems/Currency/AbyssalEyeSocketables/AmanamusGaze",
+    "Idol": "Art/2DItems/Currency/TormentedSpiritSocketables/AzmeriSocketableWolfSpecial",
+    "Bonded Modifiers": POE2DB + "Art/2DArt/SkillIcons/passives/Shaman/ShamanRunesTalismans", "Corrupted": "Vaal Orb",
+    "Liquid Emotions": "Diluted Liquid Ire", "The Genesis Tree: Minion": POE2DB + "Art/2DArt/minimap/player/GenesisTree",
+    "The Genesis Tree: Caster": POE2DB + "Art/2DArt/minimap/player/GenesisTree",
+}
 GEAR = MARTIAL | CASTER | ARMOUR | JEWELLERY | {"Quiver", "Jewel"}
 
 
@@ -321,6 +333,7 @@ def modifiers(item_class, names, tags, entry, mods, essences, emotion_lua, augme
             if item_class in classes and i in mods:
                 rows[mods[i]["generation_type"]].append(row(mods[i], name))
         out += [(title, kind, found_rows) for kind, found_rows in rows.items()]
+    orb = ("Yugul's" if item_class == "Jewel" else "Kamasa's" if item_class in JEWELLERY else "Kopec's" if item_class in ARMOUR else "Yaomac's")
     sockets, bonded = {}, []
     for i, augment in augments.items():
         kind = {"Rune": "Rune", "SoulCore": "Soul Core", "Idol": "Idol", "AbyssalEye": "Abyssal Eye", "CongealedMist": "Congealed Mist"}[augment["type_id"]]
@@ -334,7 +347,7 @@ def modifiers(item_class, names, tags, entry, mods, essences, emotion_lua, augme
     out += [(kind, "", sockets.get(kind, [])) for kind in ("Rune", "Unique Rune", "Soul Core", "Idol", "Abyssal Eye", "Congealed Mist")]
     out += [("Bonded Modifiers", "", bonded),
             ("Corrupted", "", [row(mods[i], "") for ids in entry["mods"].get("corrupted", {}).values() for i in ids if mods[i].get("text")]),
-            ("Yaomac's Orb of Sacrifice", "", [row(mods[i], "") for i in rolls(
+            (orb + " Orb of Sacrifice", "", [row(mods[i], "") for i in rolls(
                 lambda i, m: i.startswith("CorruptionUpgrade") and ("Jewel" in i) == (item_class == "Jewel"))])]
     out = [(title, kind, [line for line in rows if line[2]]) for title, kind, rows in out]
     return [section for section in out if section[2]]

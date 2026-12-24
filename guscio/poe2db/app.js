@@ -140,7 +140,7 @@ const results = (className, ...nodes) => {
   $('#results').className = className
   $('#results').replaceChildren(...nodes)
 }
-const section = (title, ...nodes) => el('section', {}, el('h2', { textContent: title }), ...nodes)
+const section = (title, ...nodes) => el('section', {}, el('h2', {}, title), ...nodes)
 
 const isGear = (item) => item.r === 'normal' || item.r === 'unique'
 const defences = (item) =>
@@ -222,11 +222,12 @@ function openItem(item) {
 
 // Pulsanti di cui uno solo è attivo
 const chips = (label, entries, current, pick) => {
-  const nodes = entries.map(([value, text]) => {
+  const nodes = entries.map(([value, text, art]) => {
     const node = button(text, () => {
       pick(value)
       document.querySelector(`#refine [aria-label="${label}"] [aria-pressed="true"]`)?.focus({ preventScroll: true })
     })
+    if (art) node.prepend(icon({ i: art }, 24))
     node.setAttribute('aria-pressed', value === current)
     return node
   })
@@ -239,38 +240,43 @@ const chips = (label, entries, current, pick) => {
   return row
 }
 
+// L'essence, la runa o l'altro oggetto da cui viene il modificatore; i nomi degli altri modificatori possono coincidere con una gemma
+const sourceIcon = (name) => {
+  const item = itemNamed(name)
+  return item?.r === 'currency' && item.i && icon(item, 22)
+}
+
 const modRow = ({ r: tiers, g = '' }) => {
   const count = tiers.length === 1 ? `livello ${tiers[0][0]}` : `${tiers.length} tier · livello ${tiers[0][0]}`
   const tags = g.split(' ').filter(Boolean).map((tag) => el('i', { className: 'tag ' + tag, textContent: tag.replace('_mod', '').replace('_', ' ') }))
   return el(
     'details',
     {},
-    el('summary', {}, el('b', {}, tiers[0][2], tags.length > 0 && el('small', {}, ...tags)), el('span', { textContent: count })),
-    table(['Tier', 'Livello', 'Nome', 'Valori'], tiers.map(([level, name, text], n) => ['T' + (n + 1), level, name, text])),
+    el('summary', {}, el('b', {}, sourceIcon(tiers[0][1]), tiers[0][2], tags.length > 0 && el('small', {}, ...tags)), el('span', { textContent: count })),
+    table(['Tier', 'Livello', 'Nome', 'Valori'], tiers.map(([level, name, text], n) => ['T' + (n + 1), level, el('span', {}, sourceIcon(name), name), text])),
   )
 }
 
-// Le sezioni di PoE2DB, una per tipo di modificatore, con prefissi e suffissi affiancati
+// Le sezioni di PoE2DB, una per tipo di modificatore: prefissi sempre a sinistra e suffissi sempre a destra, anche se mancano gli altri
+const affixes = (title, groups = []) =>
+  el('div', { className: groups.length ? '' : 'empty' }, el('h3', { textContent: `${title} (${groups.length})` }), ...groups.map(modRow))
+
 function showMods(pool, all, only, pick, bases) {
-  const kinds = { prefix: 'Prefissi', suffix: 'Suffissi', '': '' }
   const types = {}
   let total = 0
   for (const [title, kind, ids] of pool.s) {
     const groups = ids.map((id) => data.gruppi[id]).filter((group) => matches(group.search, all))
     // Il tipo scelto resta visibile anche se la ricerca lo svuota
     if (!groups.length && title !== only) continue
-    const type = (types[title] ??= { count: 0, columns: [] })
+    const type = (types[title] ??= { count: 0 })
     type.count += groups.length
     if (!only || only === title) total += groups.length
-    if (!groups.length) continue
-    type.columns.push(
-      el('div', { className: kind ? '' : 'wide-type' }, kind && el('h3', { textContent: `${kinds[kind]} (${groups.length})` }), ...groups.map(modRow)),
-    )
+    if (groups.length) type[kind] = groups
   }
   const entries = Object.entries(types)
   $('#refine').replaceChildren(
     ...bases,
-    chips('Tipo di modificatore', [['', 'Tutti'], ...entries.map(([title, { count }]) => [title, `${title} (${count})`])], only, pick),
+    chips('Tipo di modificatore', [['', 'Tutti'], ...entries.map(([title, { count }]) => [title, `${title} (${count})`, data.tipi[title]])], only, pick),
   )
   say(
     total
@@ -281,7 +287,18 @@ function showMods(pool, all, only, pick, bases) {
   )
   results(
     'mods',
-    ...entries.filter(([title]) => !only || only === title).map(([title, { columns }]) => section(title, el('div', { className: 'columns' }, ...columns))),
+    ...entries
+      .filter(([title, type]) => (!only || only === title) && type.count)
+      .map(([title, type]) =>
+        section(
+          el('span', {}, data.tipi[title] && icon({ i: data.tipi[title] }, 32), title),
+          el(
+            'div',
+            { className: 'columns' },
+            ...(type[''] ? [el('div', { className: 'wide-type' }, ...type[''].map(modRow))] : [affixes('Prefissi', type.prefix), affixes('Suffissi', type.suffix)]),
+          ),
+        ),
+      ),
   )
 }
 
@@ -500,7 +517,6 @@ ROUTES.modifiers = (category, index) => {
   // Le armature e i gioielli cambiano modificatori con l'attributo richiesto: ognuno ha il suo riquadro, come su PoE2DB
   const split = (name) => /^(Helmets|Body Armours|Gloves|Boots|Jewels)$/.test(name)
   const count = (pool) => `${pool.s.reduce((sum, [, , ids]) => sum + ids.length, 0)} modificatori`
-  const example = (pool) => data.oggetti.find((item) => item.k === pool.id && item.i && item.r === 'normal' && !item.rune)
   page({
     title: category ?? 'Modifiers',
     parent: category && ['modifiers', 'Modifiers'],
@@ -531,13 +547,14 @@ ROUTES.modifiers = (category, index) => {
                 ...names
                   .filter((name) => !split(name))
                   .map((name) => {
-                    const first = found.find((entry) => entry.c === name)
-                    return tile(`modifiers/${encodeURIComponent(name)}`, name, count(first), example(first))
+                    const all = found.filter((entry) => entry.c === name)
+                    const best = all.reduce((a, b) => (b.v > a.v ? b : a))
+                    return tile(`modifiers/${encodeURIComponent(name)}`, name, count(all[0]), best)
                   }),
               ),
             ),
           ...names.filter(split).map((name) =>
-            section(name, el('div', { className: 'tiles' }, ...found.filter((entry) => entry.c === name).map((entry) => tile(link(entry), entry.l, count(entry), example(entry))))),
+            section(name, el('div', { className: 'tiles' }, ...found.filter((entry) => entry.c === name).map((entry) => tile(link(entry), entry.l, count(entry), entry)))),
           ),
         ]).filter(Boolean),
       )

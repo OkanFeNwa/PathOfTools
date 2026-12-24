@@ -57,7 +57,7 @@ Hai trovato un problema di sicurezza? Segnalalo in privato da
 | Unici, albero delle passive e sue icone, mappe, Liquid Emotions | [Path of Building PoE2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) | MIT |
 | Essence e Alloy per tipo di equipaggiamento | [poe2-data](https://github.com/JASYTIONLINE/poe2-data-1.0.0.5.3) di JASYTIONLINE | non indicata: sono dati del gioco |
 | Elenco degli oggetti esistenti | [sito di scambio ufficiale](https://www.pathofexile.com/trade2) | Grinding Gear Games |
-| Struttura delle sezioni | ispirata a [PoE2DB](https://poe2db.tw/us/), non collegato a quest'app: i dati non vengono da lì | |
+| Struttura delle sezioni | ispirata a [PoE2DB](https://poe2db.tw/us/), non collegato a quest'app: i dati non vengono da lì, solo quattro icone del gioco che le altre fonti non hanno | |
 | Finestra su Windows | [Tauri](https://tauri.app/) | MIT o Apache-2.0 |
 | Cattura dello schermo, immagini | [xcap](https://github.com/nashaofu/xcap), [image](https://github.com/image-rs/image) | Apache-2.0, MIT o Apache-2.0 |
 

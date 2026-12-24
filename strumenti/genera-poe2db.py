@@ -217,10 +217,13 @@ def main():
 
     items, icons = [], {}
 
+    def icon_of(art):
+        return icons.setdefault(art.removesuffix(".dds"), hashlib.sha1(art.encode()).hexdigest()[:10])
+
     def add(**item):
         art = item.pop("art")
         if art:
-            item["i"] = icons.setdefault(art.removesuffix(".dds"), hashlib.sha1(art.encode()).hexdigest()[:10])
+            item["i"] = icon_of(art)
         item = {k: v for k, v in item.items() if v not in (None, "", [], [0, 0, 0, 0])}
         if item not in items:
             items.append(item)
@@ -247,6 +250,23 @@ def main():
             q=[need.get(a, 0) for a in ("level", "strength", "dexterity", "intelligence")], p=properties(p),
             x=[row for m in base["implicits"] if m in mods for row in lines(mods[m].get("text"))],
             m=text + lines(p.get("description")), u=clean(p.get("directions")))
+
+    # Ogni gruppo si presenta con la sua base migliore, mai con un unico: v è il livello, per scegliere tra più gruppi
+    def rank(i):
+        base = base_items[i]
+        return base["release_state"] != "unique_only", (base.get("requirements") or {}).get("level", 0), base["drop_level"], base["name"]
+
+    for n, pool in enumerate(pools):
+        ids = [i for i, k in pool_of.items() if k == n and base_items[i]["visual_identity"]]
+        best = max([i for i in ids if not base_items[i]["name"].startswith("Rune")] or ids, key=rank)
+        pool |= {"i": icon_of(base_items[best]["visual_identity"]["dds_file"]), "v": max(rank(best)[1:3])}
+    types = {}
+    for title in dict.fromkeys(title for pool in pools for title, *_ in pool["s"]):
+        art = sezioni.TYPE_ICONS.get(title, title)
+        if art in base_by_name:
+            art = base_items[base_by_name[art]]["visual_identity"]["dds_file"]
+        if "/" in art:
+            types[title] = icon_of(art)
 
     art_by_name = {}
     for u in uniques.values():
@@ -305,7 +325,7 @@ def main():
         if (folder / f"{n}.webp").exists():
             return None
         try:
-            image = Image.open(io.BytesIO(get(REPOE + art.replace(" ", "%20") + ".webp")))
+            image = Image.open(io.BytesIO(get((art if art.startswith("http") else REPOE + art.replace(" ", "%20")) + ".webp")))
         except OSError as e:
             return f"{art}: {e}"
         image.thumbnail((96, 96))
@@ -317,7 +337,7 @@ def main():
     for item in items:
         if item.get("i") in lost:
             del item["i"]
-    data = {"versione": version, "oggetti": items, "equip": pools, "gruppi": groups}
+    data = {"versione": version, "oggetti": items, "equip": pools, "gruppi": groups, "tipi": types}
     for name, content in {"dati": data, **sections}.items():
         text = json.dumps(content, ensure_ascii=False, separators=(",", ":"))
         assert "DNT" not in text and "{variant" not in text and "{tags" not in text, (name, re.search("DNT.{40}", text))
@@ -328,6 +348,7 @@ def main():
     print(version, len(items), "oggetti,", len(pools), "equip,", len(groups), "gruppi,", len(icons), "icone, mancanti", missing[:5])
     assert count(lambda x: x["r"] == "unique" and x.get("m")) > 400 and count(lambda x: "k" in x) > 1200
     assert len(pools) > 40 and all(p["s"][0][0] == "Base" for p in pools) and len({t for p in pools for t, *_ in p["s"]}) >= 22 and len(missing) < 50
+    assert not lost & {*types.values(), *(p["i"] for p in pools)} and len(types) >= 24, types.keys()
     size = {"gemme": 1000, "keyword": 800, "albero": 4, "atlante": 2, "mondo": 7}
     assert all(len(sections[name]) >= n for name, n in size.items()) and all(sections["mondo"].values())
 
