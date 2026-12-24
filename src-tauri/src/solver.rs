@@ -85,6 +85,8 @@ pub fn serve(app: &AppHandle, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
 fn run_git(folder: &str, args: &[&str]) -> Result<String, String> {
     crate::output(
         Command::new(program("git.exe", r"C:\Program Files\Git\cmd\git.exe")?)
+            // Niente pulizia in sottofondo: riscrive tutti i dati, e interrotta può rovinarli
+            .args(["-c", "maintenance.auto=false", "-c", "gc.auto=0"])
             .args(args)
             .current_dir(crate::folder().join(folder))
             .env("GIT_TERMINAL_PROMPT", "0")
@@ -155,25 +157,40 @@ fn apply_fixes(folder: &str) -> Result<bool, String> {
     Ok(applied)
 }
 
-/// All'avvio: scarica il solver se manca e allinea le correzioni a quelle di questa versione dell'app.
+/// Scarica il solver con le nostre correzioni. Una copia già presente viene messa da parte, non cancellata:
+/// potrebbe contenere modifiche fatte a mano.
+fn download() -> Result<(), String> {
+    let (solver, half) = (crate::folder().join("solver"), crate::folder().join("solver-scarico"));
+    let text = |e: std::io::Error| e.to_string();
+    if half.exists() {
+        fs::remove_dir_all(&half).map_err(text)?;
+    }
+    run_git(".", &["clone", "--quiet", "--config", "core.autocrlf=false", SOURCE, "solver-scarico"])?;
+    apply_fixes("solver-scarico")?;
+    if solver.exists() {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs());
+        fs::rename(&solver, crate::folder().join(format!("solver-rovinato-{now}"))).map_err(text)?;
+    }
+    fs::rename(&half, &solver).map_err(text)?;
+    mark_fixes()
+}
+
+/// All'avvio: scarica il solver se manca o è rovinato e allinea le correzioni a quelle di questa versione dell'app.
 /// Restituisce true se la pagina già aperta va ricaricata.
 pub fn prepare() -> Result<bool, String> {
     let _guard = GIT.lock().unwrap();
     if !crate::folder().join("solver").exists() {
         *STATUS.lock().unwrap() = "Primo avvio: scarico il solver, può volerci un minuto…".into();
-        let half = crate::folder().join("solver-scarico");
-        if half.exists() {
-            fs::remove_dir_all(&half).map_err(|e| e.to_string())?;
-        }
-        run_git(".", &["clone", "--quiet", "--config", "core.autocrlf=false", SOURCE, "solver-scarico"])
-            .and_then(|_| apply_fixes("solver-scarico"))
-            .and_then(|_| mark_fixes())
-            .and_then(|_| fs::rename(&half, crate::folder().join("solver")).map_err(|e| e.to_string()))
-            .inspect_err(|e| {
-                *STATUS.lock().unwrap() =
-                    format!("Non riesco a scaricare il solver. Servono Internet e Git: poi riavvia l'app.<p>{e}");
-            })?;
+        download().inspect_err(|e| {
+            *STATUS.lock().unwrap() =
+                format!("Non riesco a scaricare il solver. Servono Internet e Git: poi riavvia l'app.<p>{e}");
+        })?;
         return Ok(false);
+    }
+    // Con i dati di git rovinati il solver funziona ancora, ma non si aggiornerebbe mai più
+    if git(&["fsck", "--connectivity-only"]).is_err() {
+        download().map_err(|e| format!("La copia del solver è rovinata e non riesco a riscaricarla: riprovo al prossimo avvio. {e}"))?;
+        return Ok(true);
     }
     if fs::read_to_string(crate::folder().join(APPLIED)).unwrap_or_default() == fixes_id() {
         return Ok(false);
@@ -232,7 +249,29 @@ pub fn update_install(drop_fixes: bool) -> Result<bool, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::solver_file;
+    use super::{download, git, prepare, solver_file};
+    use std::fs;
+
+    /// Con la rete: cargo test -- --ignored
+    #[test]
+    #[ignore]
+    fn a_damaged_solver_is_downloaded_again_and_kept_aside() {
+        let folder = std::env::temp_dir().join(format!("PathOfTools-solver-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        crate::FOLDER.set(folder.clone()).unwrap();
+        download().unwrap();
+        assert_eq!(prepare(), Ok(false), "una copia sana non si tocca");
+        // Come nel guasto vero: il ramo indica un commit che non c'è più
+        fs::write(folder.join("solver/.git/refs/heads/main"), "7ddeb047ccb472baba7c7f8a4fb321e463d7a513\n").unwrap();
+        fs::write(folder.join("solver/mio.txt"), "mio").unwrap();
+        assert!(git(&["fetch", "--quiet"]).is_err());
+        assert_eq!(prepare(), Ok(true));
+        git(&["fetch", "--quiet"]).unwrap();
+        assert!(folder.join("solver/index.html").is_file());
+        let aside = fs::read_dir(&folder).unwrap().flatten().find(|f| f.file_name().to_string_lossy().starts_with("solver-rovinato-"));
+        assert!(aside.unwrap().path().join("mio.txt").is_file());
+        let _ = fs::remove_dir_all(folder);
+    }
 
     #[test]
     fn only_files_inside_the_solver_are_served() {
