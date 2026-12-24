@@ -254,10 +254,17 @@ SOCKETS = {
     "One Hand Mace or Quarterstaff": {"One Hand Mace", "Warstaff"}, "Quarterstaff": {"Warstaff"}, "Quarterstaff or Spear": {"Warstaff", "Spear"},
     "Sword": {"One Hand Sword", "Two Hand Sword"}, "Trap": {"TrapTool"},
 }
+# RePoE non ha il testo di questa statistica (Idol of Silk su un Buckler)
+NO_TEXT = {"companions_gain_onslaught_when_you_parry": "[Companion|Companions] gain [Onslaught] when you [Parry]"}
 # Rune che sbloccano modificatori propri: il nome, il tag dei modificatori e dove si incastona
 INFLUENCES = [
     ("Uhtred's Sidereus", "chronomancy", {"Boots"}), ("Kolr's Hunt", "marksman", {"Gloves"}), ("Katla's Gloom", "decay", {"Gloves"}),
     ("Medved's Tending", "soul", {"Body Armour"}), ("Thrud's Might", "destruction", MARTIAL | CASTER), ("Vorana's Carnage", "berserking", {"Helmet"}),
+]
+# Essence più recenti dell'elenco scaricato, con le armi indicate nella descrizione dell'oggetto
+NEW_ESSENCES = [
+    ("Bloodbound Essence", "EssenceVampireCorruptedBloodWithCriticalHits1", MARTIAL),
+    ("Essence of the Sanguar", "EssenceVampireCorruptedBloodWithEmpoweredSpells1", {"Wand", "Staff"}),
 ]
 JEWELLERY = {"Ring", "Amulet", "Belt"}
 GEAR = MARTIAL | CASTER | ARMOUR | JEWELLERY | {"Quiver", "Jewel"}
@@ -310,6 +317,9 @@ def modifiers(item_class, names, tags, entry, mods, essences, emotion_lua, augme
                 text = x["text"] or mod["text"]
                 for kind in {m["generation_type"] for m in choices or [mod]} & rows.keys():
                     rows[kind].append((mod["required_level"] if not choices else choices[0]["required_level"], e["name"], text, (choices or [mod])[0]["implicit_tags"]))
+        for name, i, classes in NEW_ESSENCES if perfect else []:
+            if item_class in classes and i in mods:
+                rows[mods[i]["generation_type"]].append(row(mods[i], name))
         out += [(title, kind, found_rows) for kind, found_rows in rows.items()]
     sockets, bonded = {}, []
     for i, augment in augments.items():
@@ -319,7 +329,7 @@ def modifiers(item_class, names, tags, entry, mods, essences, emotion_lua, augme
         for category, c in augment["categories"].items():
             if item_class in SOCKETS.get(category, {category}) and i in base_items:
                 level, name = augment.get("required_level") or 1, base_items[i]["name"]
-                sockets.setdefault(kind, []).append((level, name, "\n".join(c.get("stat_text") or []), ()))
+                sockets.setdefault(kind, []).append((level, name, "\n".join(c.get("stat_text") or [NO_TEXT[s["id"]] for s in c.get("stats") or [] if s["id"] in NO_TEXT]), ()))
                 bonded.append((level, name, "\n".join(c.get("bonded_stat_text") or []), ()))
     out += [(kind, "", sockets.get(kind, [])) for kind in ("Rune", "Unique Rune", "Soul Core", "Idol", "Abyssal Eye", "Congealed Mist")]
     out += [("Bonded Modifiers", "", bonded),

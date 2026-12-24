@@ -164,6 +164,7 @@ const itemButton = (item, note = item.b ?? item.c) =>
       el('small', { textContent: note }),
       defences(item) && el('small', { className: 'defences', textContent: defences(item) }),
       needs(item) && el('small', { textContent: needs(item) }),
+      item.twin && item.x && el('small', { className: 'defences', textContent: item.x.join('\n') }),
     ),
   )
 const itemGrid = (items, note) => el('div', { className: 'items' }, ...items.map((item) => itemButton(item, note?.(item))))
@@ -220,16 +221,23 @@ function openItem(item) {
 }
 
 // Pulsanti di cui uno solo è attivo
-const chips = (label, entries, current, pick) =>
-  el(
-    'div',
-    { className: 'chips', role: 'group', ariaLabel: label },
-    ...entries.map(([value, text]) => {
-      const node = button(text, () => pick(value))
-      node.setAttribute('aria-pressed', value === current)
-      return node
-    }),
-  )
+const chips = (label, entries, current, pick) => {
+  const nodes = entries.map(([value, text]) => {
+    const node = button(text, () => {
+      pick(value)
+      document.querySelector('#refine .chips [aria-pressed="true"]')?.focus({ preventScroll: true })
+    })
+    node.setAttribute('aria-pressed', value === current)
+    return node
+  })
+  const row = el('div', { className: 'chips', role: 'group', ariaLabel: label }, ...nodes)
+  // Sul telefono la fila scorre: una volta in pagina, quello attivo deve restare in vista
+  queueMicrotask(() => {
+    const active = nodes[entries.findIndex(([value]) => value === current)]
+    if (active) row.scrollLeft += active.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - active.offsetWidth) / 2
+  })
+  return row
+}
 
 const modRow = ({ r: tiers, g = '' }) => {
   const count = tiers.length === 1 ? `livello ${tiers[0][0]}` : `${tiers.length} tier · livello ${tiers[0][0]}`
@@ -249,10 +257,12 @@ function showMods(pool, all, only, pick) {
   let total = 0
   for (const [title, kind, ids] of pool.s) {
     const groups = ids.map((id) => data.gruppi[id]).filter((group) => matches(group.search, all))
-    if (!groups.length) continue
+    // Il tipo scelto resta visibile anche se la ricerca lo svuota
+    if (!groups.length && title !== only) continue
     const type = (types[title] ??= { count: 0, columns: [] })
     type.count += groups.length
     if (!only || only === title) total += groups.length
+    if (!groups.length) continue
     type.columns.push(
       el('div', { className: kind ? '' : 'wide-type' }, kind && el('h3', { textContent: `${kinds[kind]} (${groups.length})` }), ...groups.map(modRow)),
     )
@@ -264,7 +274,9 @@ function showMods(pool, all, only, pick) {
   say(
     total
       ? `${total} modificatori. Si vede il tier migliore: tocca una riga per vederli tutti.`
-      : 'Nessun modificatore trovato per questo equipaggiamento. Prova con meno parole, in inglese.',
+      : only
+        ? `Nessun modificatore trovato in ${only}. Prova con “Tutti”.`
+        : 'Nessun modificatore trovato per questo equipaggiamento. Prova con meno parole, in inglese.',
   )
   results(
     'mods',
@@ -424,7 +436,9 @@ function itemRefine(mine) {
       )
       if (need) found = found.filter((item) => isGear(item) && item.need === need)
       const key = sort()
-      return key ? found.sort((a, b) => (view.up ? a.v[key] - b.v[key] : b.v[key] - a.v[key])) : found
+      if (!key) return found
+      // Chi non ha la statistica va in fondo in entrambi i versi
+      return found.sort((a, b) => !a.v[key] - !b.v[key] || (view.up ? a.v[key] - b.v[key] : b.v[key] - a.v[key]))
     },
   }
 }
@@ -561,6 +575,8 @@ async function start() {
     // Anche gli unici fatti su una base runeforged. Runemastered è la stessa lavorazione, sugli unici
     item.rune = /^Rune(forged|mastered) /.test(item.n) || /^Rune(forged|mastered) /.test(item.b)
     item.name = item.n.toLowerCase()
+    // Basi diverse con lo stesso nome: in elenco si distinguono dall'implicito
+    if (item.r === 'normal' && byName.get(item.n) !== item) item.twin = byName.get(item.n).twin = true
     item.search = [item.n, item.b, item.c, ...(item.x ?? []), ...(item.m ?? [])].join('\n').toLowerCase()
   }
   for (const group of data.gruppi) group.search = [group.g?.replaceAll('_', ' '), ...group.r.flat()].join('\n').toLowerCase()
