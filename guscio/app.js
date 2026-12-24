@@ -11,7 +11,7 @@ window.overlay = {
     toast.role = 'status'
     toast.textContent = text
     toast.style.cssText =
-      'position:fixed;inset:auto 12px 12px;z-index:9999;padding:10px 14px;border:1px solid #eaca86;' +
+      'position:fixed;inset:auto 12px 12px auto;max-width:calc(100vw - 24px);z-index:9999;padding:10px 14px;border:1px solid #eaca86;' +
       'background:#231c17;color:#f3d795;font:14px system-ui;text-align:center;pointer-events:none'
     // Un <dialog> modale copre tutto il resto: il messaggio va messo dentro
     const parent = document.querySelector('dialog[open]') ?? document.body
