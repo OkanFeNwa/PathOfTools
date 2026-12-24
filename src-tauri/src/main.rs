@@ -65,9 +65,16 @@ fn show(window: &WebviewWindow) {
     let _ = window.set_focus();
 }
 
+#[link(name = "user32")]
+unsafe extern "system" {
+    fn GetForegroundWindow() -> isize;
+}
+
 fn toggle(app: &AppHandle) {
     let window = panel(app);
-    if window.is_focused().unwrap_or(false) {
+    // is_focused() di Tauri è falso quando il focus è nella pagina, cioè quasi sempre
+    let front = unsafe { GetForegroundWindow() };
+    if window.hwnd().is_ok_and(|own| own.0 as isize == front) {
         let _ = window.minimize();
     } else {
         show(&window);
