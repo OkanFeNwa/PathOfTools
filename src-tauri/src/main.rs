@@ -22,7 +22,7 @@ use tauri_plugin_window_state::StateFlags;
 use xcap::{Monitor, Window};
 
 const GAME: &str = "Path of Exile 2";
-/// Gli unici collegamenti esterni del solver, aperti nel browser.
+/// Gli unici collegamenti esterni, aperti nel browser: questi e le pagine di PoE2DB.
 const LINKS: [&str; 2] = ["https://github.com/HonorCodes/a-temple-solver", "https://buymeacoffee.com/honorcodes"];
 
 /// Ultima cattura, in BMP, in attesa che la pagina la ritiri.
@@ -135,7 +135,7 @@ fn main() {
         .manage(Shot(Mutex::default()))
         .manage(Busy(Mutex::default()))
         // Stesso indirizzo dei file incorporati da Tauri, così il tempio salvato resta valido
-        .register_uri_scheme_protocol("tauri", |_, request| solver::serve(&request))
+        .register_uri_scheme_protocol("tauri", |context, request| solver::serve(context.app_handle(), &request))
         .invoke_handler(tauri::generate_handler![
             screenshot,
             keys::hotkeys,
@@ -165,7 +165,8 @@ fn main() {
                 // La finestra resta sull'app: un altro indirizzo potrebbe portare fuori le catture
                 .on_navigation(|url| url.host_str() == Some("tauri.localhost"))
                 .on_new_window(|url, _| {
-                    if LINKS.contains(&url.as_str()) {
+                    let poe2db = url.scheme() == "https" && url.host_str() == Some("poe2db.tw");
+                    if poe2db || LINKS.contains(&url.as_str()) {
                         let _ = Command::new("explorer").arg(url.as_str()).spawn();
                     }
                     NewWindowResponse::Deny

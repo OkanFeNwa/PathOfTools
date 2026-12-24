@@ -1,5 +1,6 @@
 {
   "productName": "PathOfTools",
   "identifier": "local.pathoftools.temple-overlay",
+  "build": { "frontendDist": "../guscio" },
   "app": { "windows": [], "security": { "csp": null } }
 }

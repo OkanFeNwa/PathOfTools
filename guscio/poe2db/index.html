@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PoE2DB</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="views" role="group" aria-label="Sezione">
+        <button type="button" data-view="items" aria-pressed="true">Oggetti</button>
+        <button type="button" data-view="mods" aria-pressed="false">Modificatori</button>
+      </div>
+      <input id="search" type="search" aria-label="Cerca" autocomplete="off" />
+      <div class="filters" data-for="items">
+        <select id="category" aria-label="Categoria"></select>
+        <label><input id="uniques" type="checkbox" /> Solo unici</label>
+      </div>
+      <div class="filters" data-for="mods" hidden>
+        <select id="equip" aria-label="Equipaggiamento"></select>
+        <select id="kind" aria-label="Tipo"></select>
+      </div>
+    </header>
+    <main>
+      <p id="count" role="status">Carico il database…</p>
+      <div id="results"></div>
+      <button type="button" id="more" hidden>Mostra altri</button>
+    </main>
+    <footer>
+      <p id="version"></p>
+      <p>Dati e immagini di Grinding Gear Games, raccolti da RePoE e Path of Building. Per il resto c’è
+        <a href="https://poe2db.tw/us/" target="_blank" rel="noopener noreferrer">PoE2DB</a>.</p>
+    </footer>
+    <dialog id="item" aria-labelledby="item-name"></dialog>
+  </body>
+</html>

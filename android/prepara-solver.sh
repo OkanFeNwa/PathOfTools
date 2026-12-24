@@ -12,4 +12,4 @@ rm -rf android/app/src/main/assets
 mkdir -p android/app/src/main/assets/temple
 cp -r "$work"/{index.html,style.css,logo.svg,temple.webp,LICENSE,assets} android/app/src/main/assets/temple/
 find "$work" -maxdepth 1 -name '*.mjs' ! -name '*.test.mjs' -exec cp {} android/app/src/main/assets/temple/ \;
-cp guscio/* android/app/src/main/assets/
+cp -r guscio/* android/app/src/main/assets/

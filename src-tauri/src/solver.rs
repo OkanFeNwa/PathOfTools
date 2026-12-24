@@ -11,7 +11,10 @@ use std::{
 };
 
 use serde_json::{Value, json};
-use tauri::http::{Request, Response, StatusCode, header};
+use tauri::{
+    AppHandle,
+    http::{Request, Response, StatusCode, header},
+};
 
 const SOURCE: &str = "https://github.com/HonorCodes/a-temple-solver";
 /// Commit nostri da riapplicare sopra ogni versione dell'autore (git format-patch).
@@ -36,11 +39,19 @@ fn solver_file(path: &str) -> Option<&str> {
     Path::new(file).components().all(|c| matches!(c, Component::Normal(_))).then_some(file)
 }
 
-pub fn serve(request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+/// La cornice e il database sono incorporati nell'exe (cartella guscio/), il solver sta su disco.
+pub fn serve(app: &AppHandle, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     let path = match request.uri().path().trim_start_matches('/') {
         "" => "index.html",
         path => path,
     };
+    let response = |mime: &str| {
+        Response::builder()
+            .header(header::CONTENT_TYPE, mime)
+            .header(header::CACHE_CONTROL, "no-store")
+            .header(header::CONTENT_SECURITY_POLICY, POLICY)
+    };
+    let body = solver_file(path).and_then(|p| fs::read(crate::folder().join("solver").join(p)).ok());
     let mime = match Path::new(path).extension().and_then(|e| e.to_str()) {
         Some("html") => "text/html",
         Some("mjs" | "js") => "text/javascript",
@@ -52,27 +63,21 @@ pub fn serve(request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
         Some("json") => "application/json",
         _ => "application/octet-stream",
     };
-    let shell = match path {
-        "index.html" => Some(include_str!("../../guscio/index.html")),
-        "style.css" => Some(include_str!("../../guscio/style.css")),
-        "app.js" => Some(include_str!("../../guscio/app.js")),
-        _ => None,
-    };
-    let response = Response::builder().header(header::CONTENT_TYPE, mime).header(header::CACHE_CONTROL, "no-store").header(header::CONTENT_SECURITY_POLICY, POLICY);
-    if let Some(text) = shell {
-        return response.body(text.into()).expect("intestazioni costanti");
-    }
-    match solver_file(path).and_then(|p| fs::read(crate::folder().join("solver").join(p)).ok()) {
-        Some(body) => response.body(body),
-        _ if path == "temple/index.html" => response.body(
+    if let Some(body) = body {
+        response(mime).body(body)
+    } else if path == "temple/index.html" {
+        response(mime).body(
             format!(
                 "<meta charset=utf-8><meta http-equiv=refresh content=1><title>Temple Solver</title>\
                  <body style='background:#231c17;color:#f3d795;font:18px system-ui;padding:15vh 10vw'>{}",
                 STATUS.lock().unwrap()
             )
             .into(),
-        ),
-        _ => response.status(StatusCode::NOT_FOUND).body(Vec::new()),
+        )
+    } else if let Some(asset) = app.asset_resolver().get(path.into()).filter(|_| Path::new(path).extension().is_some()) {
+        response(mime).body(asset.bytes)
+    } else {
+        response(mime).status(StatusCode::NOT_FOUND).body(Vec::new())
     }
     .expect("intestazioni costanti")
 }

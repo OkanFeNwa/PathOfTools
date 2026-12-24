@@ -23,7 +23,7 @@ public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final int PICK_IMAGE = 1;
     private static final Map<String, String> TYPES = Map.of(
-            "html", "text/html", "js", "text/javascript", "mjs", "text/javascript", "css", "text/css", "svg", "image/svg+xml",
+            "html", "text/html", "json", "application/json", "js", "text/javascript", "mjs", "text/javascript", "css", "text/css", "svg", "image/svg+xml",
             "webp", "image/webp", "png", "image/png", "jpg", "image/jpeg");
 
     private WebView web;

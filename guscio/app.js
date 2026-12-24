@@ -1,5 +1,20 @@
-// La cornice di PathOfTools: barra, impostazioni e collegamento con il solver, che sta nel suo iframe.
+// La cornice di PathOfTools: barra, impostazioni e collegamento con gli strumenti, ognuno nel suo iframe.
 const frame = document.querySelector('#temple')
+
+function openTool(id) {
+  for (const button of document.querySelectorAll('[data-tool]')) {
+    const active = button.dataset.tool === id
+    const tool = document.getElementById(button.dataset.tool)
+    if (active) button.setAttribute('aria-current', 'page')
+    else button.removeAttribute('aria-current')
+    tool.hidden = !active
+    // Il database si carica solo quando serve
+    if (active && !tool.src) tool.src = id + '/index.html'
+    if (active) tool.focus()
+  }
+}
+for (const button of document.querySelectorAll('[data-tool]'))
+  button.addEventListener('click', () => openTool(button.dataset.tool))
 
 window.overlay = {
   invoke: (command, args) => window.__TAURI_INTERNALS__.invoke(command, args),
@@ -28,6 +43,7 @@ window.overlay = {
     const solver = frame.contentDocument
     const modal = solver.querySelector('#modal')
     if (!modal) return // il solver si sta ancora scaricando
+    openTool('temple')
     for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close()
     if (modal.open && !modal.querySelector('.capture'))
       return overlay.say('Chiudi prima la finestra aperta, poi ripeti la cattura.')
@@ -250,11 +266,14 @@ frame.addEventListener('load', () => {
   if (label) label.textContent = 'Paste or upload image'
 })
 // Dopo un clic sulla barra il solver non riceve più Ctrl+V: glielo si passa
-document.addEventListener('paste', (event) => overlay.paste(event.clipboardData))
+document.addEventListener('paste', (event) => {
+  if (!frame.hidden) overlay.paste(event.clipboardData)
+})
 
-// Il tasto Indietro di Android: chiude la finestra aperta nel solver, se c'è
+// Il tasto Indietro di Android: chiude la finestra aperta nello strumento, se c'è
 window.goBack = () => {
-  const dialog = frame.contentDocument.querySelector('dialog[open]')
+  const tool = document.querySelector('iframe:not([hidden])')
+  const dialog = tool.contentDocument.querySelector('dialog[open]')
   dialog?.close()
   return !!dialog
 }

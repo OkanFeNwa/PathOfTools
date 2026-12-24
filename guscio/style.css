@@ -2,6 +2,7 @@
 * { box-sizing: border-box }
 body { display: flex; height: 100vh; height: 100dvh; margin: 0 }
 iframe { flex: 1; min-width: 0; min-height: 0; border: 0 }
+iframe[hidden] { display: none }
 button { font: inherit; color: inherit; background: none; border: 1px solid transparent; border-radius: 7px; cursor: pointer }
 button:disabled { cursor: default }
 :focus-visible { outline: 2px solid #ffdb9e; outline-offset: 2px }
@@ -11,7 +12,6 @@ nav button { position: relative; display: flex; flex-direction: column; align-it
   min-height: 64px; padding: 8px 2px; font-size: 12px; line-height: 1.25; color: #b8b2aa }
 nav button:hover:enabled { color: #f5eee3; background: #231c17 }
 nav button[aria-current] { color: #ffdb9e; background: #231c17; border-color: #6b5836 }
-nav small { font-size: 11px; color: #e6c185 }
 #overlay-gear { margin-top: auto }
 #overlay-gear.news::after { content: ''; position: absolute; top: 7px; right: 22px; width: 10px; height: 10px; border-radius: 50%; background: #eaca86 }
 

@@ -25,7 +25,6 @@ const run = (expression) =>
 
 await run(`const solver = () => document.querySelector('#temple').contentDocument; 1`)
 shot('1-avvio')
-assert.match(await run('document.body.innerText'), /PoE2DB\s+In arrivo/)
 assert.match(await run('solver().body.innerText'), /1 \/ 81/)
 
 // Il pulsante di caricamento apre davvero il selettore di Android
@@ -58,6 +57,22 @@ assert.ok(!titles.some((t) => /Check/.test(t)))
 adb('shell input keyevent BACK')
 await wait(1500)
 assert.equal(await run(`solver().querySelector('#modal').open`), false)
+
+// Il database si apre, trova un unico e Indietro chiude solo la scheda
+await run(`document.querySelector('[data-tool=poe2db]').click(); const db = () => document.querySelector('#poe2db').contentDocument;
+  for (let i = 0; i < 100 && !db()?.querySelector('.items button'); i++) await new Promise(r => setTimeout(r, 200)); 1`)
+await wait(2500)
+shot('6-database')
+await run(`db().querySelector('#search').value = "death's harp"; db().querySelector('#search').dispatchEvent(new Event('input'));
+  db().querySelector('.items button').click(); 1`)
+await wait(1000)
+shot('7-scheda')
+assert.match(await run(`db().querySelector('#item').innerText`), /Dualstring Bow[^]*Critical Damage Bonus/)
+assert.ok(await run(`db().querySelector('#item img').naturalWidth`))
+adb('shell input keyevent BACK')
+await wait(1500)
+assert.equal(await run(`db().querySelector('#item').open`), false)
+await run(`document.querySelector('[data-tool=temple]').click(); 1`)
 
 // I collegamenti si aprono fuori dall'app, che resta al suo posto
 await run(`solver().querySelector('a[href*="github.com"]').click(); 1`)
