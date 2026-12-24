@@ -23,7 +23,15 @@ use xcap::{Monitor, Window};
 
 const GAME: &str = "Path of Exile 2";
 /// Gli unici collegamenti esterni, aperti nel browser: questi e le pagine di PoE2DB.
-const LINKS: [&str; 2] = ["https://github.com/HonorCodes/a-temple-solver", "https://buymeacoffee.com/honorcodes"];
+const LINKS: [&str; 7] = [
+    "https://github.com/HonorCodes/a-temple-solver",
+    "https://buymeacoffee.com/honorcodes",
+    "https://github.com/OkanFeNwa/PathOfTools",
+    "https://github.com/repoe-fork/repoe-fork",
+    "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2",
+    "https://www.pathofexile.com/trade2",
+    "https://tauri.app/",
+];
 
 /// Ultima cattura, in BMP, in attesa che la pagina la ritiri.
 struct Shot(Mutex<Vec<u8>>);
@@ -37,6 +45,11 @@ static FOLDER: OnceLock<PathBuf> = OnceLock::new();
 /// Dati dell'app in %LOCALAPPDATA%: solver, tasti e tempio salvato.
 fn folder() -> &'static Path {
     FOLDER.get().expect("impostata all'avvio")
+}
+
+/// I programmi si avviano dal percorso completo: Windows cercherebbe prima accanto all'exe, magari tra i download.
+fn windows_folder() -> PathBuf {
+    std::env::var_os("SystemRoot").map_or_else(|| r"C:\Windows".into(), PathBuf::from)
 }
 
 /// Esegue un programma senza mostrare finestre. Restituisce il suo output, o il suo errore.
@@ -167,7 +180,7 @@ fn main() {
                 .on_new_window(|url, _| {
                     let poe2db = url.scheme() == "https" && url.host_str() == Some("poe2db.tw");
                     if poe2db || LINKS.contains(&url.as_str()) {
-                        let _ = Command::new("explorer").arg(url.as_str()).spawn();
+                        let _ = Command::new(windows_folder().join("explorer.exe")).arg(url.as_str()).spawn();
                     }
                     NewWindowResponse::Deny
                 })

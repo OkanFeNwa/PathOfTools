@@ -2,13 +2,15 @@
 
 Un'app sola per gli strumenti di Path of Exile, per Windows e Android.
 
-- **Temple Solver**: il Vaal Temple di PoE2. Usa [a-temple-solver](https://github.com/HonorCodes/a-temple-solver)
-  di HonorCodes (licenza MPL-2.0; le icone del gioco non ne fanno parte) con sopra le nostre correzioni.
-- **PoE2DB**: le sezioni di PoE2DB (oggetti, gemme, modificatori, keyword, crafting, quest, ascendancy, alberi, atti, mappe), senza Internet.
-  I dati vengono da [RePoE](https://repoe-fork.github.io/poe2/) e
-  [Path of Building](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2), non dal sito PoE2DB.
+- **Temple Solver**: calcola il Vaal Temple di PoE2, anche da uno screenshot.
+- **PoE2DB**: oggetti, gemme, modificatori, keyword, crafting, quest, ascendancy, alberi, atti e mappe, senza Internet.
 
-Le versioni pronte sono nelle [release](https://github.com/OkanFeNwa/PathOfTools/releases/latest).
+*A companion app for Path of Exile 2, for Windows and Android. The interface is in Italian, game names are in English.*
+
+**[Scarica l'ultima versione](https://github.com/OkanFeNwa/PathOfTools/releases/latest)**: `PathOfTools.exe` per Windows,
+`PathOfTools.apk` per Android.
+
+PathOfTools è un progetto di appassionati, non affiliato né approvato da Grinding Gear Games.
 
 ## Windows
 
@@ -23,14 +25,45 @@ Solver, tasti e tempio salvato stanno in `%LOCALAPPDATA%\local.pathoftools.templ
 
 All'avvio l'app controlla se ci sono nuove versioni sue o del solver e propone di installarle.
 Il nuovo solver viene attivato solo se i suoi test passano con le nostre correzioni.
-Servono [Git](https://git-scm.com), [Node.js](https://nodejs.org) e, per aggiornare l'app finché la repo è privata,
-[GitHub CLI](https://cli.github.com) con l'accesso effettuato (`gh auth login`).
+Per il Temple Solver serve [Git](https://git-scm.com), e per aggiornarlo anche [Node.js](https://nodejs.org).
+L'app si aggiorna da sola senza account.
+
+L'exe non ha una firma digitale a pagamento: al primo avvio Windows può mostrare un avviso di SmartScreen.
 
 ## Android
 
 Installa `PathOfTools.apk` consentendo le app da origini sconosciute (Android 8 o successivo).
 In Temple Solver tocca la fotocamera e poi *Upload screenshot* per caricare lo screenshot fatto dalla console.
-L'app funziona senza Internet. Per aggiornarla installa il nuovo APK sopra il vecchio: il tempio salvato resta.
+L'app funziona senza Internet. Se c'è rete, all'avvio cerca una versione nuova e propone di installarla: il tempio salvato resta.
+La prima volta Android chiede di consentire a PathOfTools l'installazione di app.
+
+## Sicurezza e privacy
+
+- Screenshot e tempio restano sul dispositivo: le pagine dell'app non possono inviare nulla in rete.
+- L'app va in rete solo per cercare e scaricare gli aggiornamenti da GitHub, sempre in HTTPS.
+- Android installa un aggiornamento solo se ha la stessa firma della versione presente.
+- Exe e APK sono compilati da GitHub Actions a partire da questo codice.
+
+Hai trovato un problema di sicurezza? Segnalalo in privato da
+[Security](https://github.com/OkanFeNwa/PathOfTools/security/advisories/new).
+
+## Crediti e fonti
+
+| Cosa | Da dove | Licenza |
+| --- | --- | --- |
+| Temple Solver | [a-temple-solver](https://github.com/HonorCodes/a-temple-solver) di HonorCodes | MPL-2.0, tranne le icone del gioco |
+| Le nostre correzioni al solver, `correzioni.patch` | questa repo | MPL-2.0 |
+| Oggetti, gemme, modificatori, keyword, aree, ascendancy, atlante e quasi tutte le icone | [RePoE](https://github.com/repoe-fork/repoe-fork), [dati per PoE2](https://repoe-fork.github.io/poe2/) | MIT per il codice |
+| Unici, albero delle passive e sue icone, mappe, Liquid Emotions | [Path of Building PoE2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) | MIT |
+| Elenco degli oggetti esistenti | [sito di scambio ufficiale](https://www.pathofexile.com/trade2) | Grinding Gear Games |
+| Struttura delle sezioni | ispirata a [PoE2DB](https://poe2db.tw/us/), non collegato a quest'app: i dati non vengono da lì | |
+| Finestra su Windows | [Tauri](https://tauri.app/) | MIT o Apache-2.0 |
+| Cattura dello schermo, immagini | [xcap](https://github.com/nashaofu/xcap), [image](https://github.com/image-rs/image) | Apache-2.0, MIT o Apache-2.0 |
+
+Le altre librerie Rust sono in `src-tauri/Cargo.lock`. I testi delle licenze di RePoE e Path of Building sono in
+[LICENZE.txt](guscio/poe2db/LICENZE.txt); quello del solver è nella sua repo e dentro l'APK.
+
+Path of Exile, i suoi nomi, testi, immagini e dati sono di [Grinding Gear Games](https://www.grindinggear.com).
 
 ## Modificare
 
@@ -40,7 +73,7 @@ L'app funziona senza Internet. Per aggiornarla installa il nuovo APK sopra il ve
 | Finestra e cattura | `src-tauri/src/main.rs` |
 | Tasti globali | `src-tauri/src/keys.rs` |
 | Aggiornamento del solver e dell'app | `src-tauri/src/solver.rs`, `src-tauri/src/app_update.rs` |
-| App Android | `android/` |
+| App Android e suo aggiornamento | `android/` |
 | Pagine del database | `guscio/poe2db/` |
 | Dati del database | `strumenti/genera-poe2db.py`, `strumenti/sezioni.py` |
 | Correzioni al solver | `correzioni.patch` |
@@ -65,8 +98,9 @@ git tag v1.1.0
 git push origin main v1.1.0
 ```
 
-GitHub compila exe e APK e crea la release; il messaggio del commit compare nella proposta di aggiornamento.
-*Prova Android*, tra le Actions, controlla l'APK su un emulatore.
+GitHub compila exe e APK e crea la release; la prima riga del commit compare nella proposta di aggiornamento.
+*Prova Android*, tra le Actions, controlla su un emulatore l'APK e il suo aggiornamento.
+`cargo test -- --ignored`, in `src-tauri/`, controlla che l'ultima release si scarichi senza account.
 
 La firma dell'APK è nei secret `FIRMA_KEYSTORE` e `FIRMA_PASSWORD`. Tieni una copia di `firma-android.keystore` e
 `firma-android.txt`: senza, gli APK nuovi non si installano sopra i vecchi.

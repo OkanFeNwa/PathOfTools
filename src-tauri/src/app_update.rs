@@ -1,18 +1,22 @@
-//! Aggiornamento dell'app dalle release della repo privata, con l'accesso di GitHub CLI.
+//! Aggiornamento dell'app dalle release pubbliche su GitHub, senza account.
 
 use std::{fs, path::Path, process::Command};
 
 use serde_json::{Value, json};
 use tauri::AppHandle;
 
-const REPO: &str = "OkanFeNwa/PathOfTools";
+const RELEASES: &str = "https://github.com/OkanFeNwa/PathOfTools/releases";
 const ASSET: &str = "PathOfTools.exe";
 
-fn gh(args: &[&str]) -> Result<String, String> {
-    // Percorso completo se c'è: un PATH malformato può nascondere gh
-    let fixed = Path::new(r"C:\Program Files\GitHub CLI\gh.exe");
-    let program = if fixed.exists() { fixed } else { Path::new("gh") };
-    crate::output(Command::new(program).args(args).env("GH_PROMPT_DISABLED", "1"))
+/// curl fa parte di Windows. Accetta solo HTTPS, anche nei rinvii, e si arrende se la rete si blocca.
+fn curl(url: &str, more: &[&str]) -> Result<String, String> {
+    let mut command = Command::new(crate::windows_folder().join(r"System32\curl.exe"));
+    command
+        .args(["-q", "--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir", "=https"])
+        .args(["--connect-timeout", "20", "--speed-limit", "1000", "--speed-time", "30"])
+        .args(more)
+        .arg(url);
+    crate::output(&mut command).map_err(|e| format!("Aggiornamento dell'app non raggiungibile. {e}"))
 }
 
 /// Solo tag nella forma v1.2.3.
@@ -25,10 +29,19 @@ fn newer(tag: &str) -> bool {
     number(tag) > number(concat!("v", env!("CARGO_PKG_VERSION")))
 }
 
+/// {"tag": "v1.2.3", "notes": "…"}, allegato a ogni release. Non usa l'API di GitHub, che limita le richieste per indirizzo.
 fn latest() -> Result<Value, String> {
-    let release = gh(&["api", &format!("repos/{REPO}/releases/latest")])
-        .map_err(|e| format!("Per gli aggiornamenti dell'app serve GitHub CLI con l'accesso a {REPO}. {e}"))?;
+    let release = curl(&format!("{RELEASES}/latest/download/versione.json"), &[])?;
     serde_json::from_str(&release).map_err(|e| e.to_string())
+}
+
+/// Il tag è già controllato da newer(): l'indirizzo non dipende da altro testo scaricato.
+fn download(tag: &str, file: &Path) -> Result<(), String> {
+    curl(&format!("{RELEASES}/download/{tag}/{ASSET}"), &["--output", &file.to_string_lossy()])?;
+    if !fs::read(file).map_err(|e| e.to_string())?.starts_with(b"MZ") {
+        return Err("Il file scaricato non è un programma valido: resta la versione attuale.".into());
+    }
+    Ok(())
 }
 
 fn previous() -> std::io::Result<std::path::PathBuf> {
@@ -45,12 +58,12 @@ pub fn cleanup() {
 #[tauri::command(async)]
 pub fn app_check() -> Result<Value, String> {
     let release = latest()?;
-    let tag = release["tag_name"].as_str().unwrap_or_default();
+    let tag = release["tag"].as_str().unwrap_or_default();
     Ok(json!({
         "version": env!("CARGO_PKG_VERSION"),
         "latest": tag,
         "available": newer(tag),
-        "notes": release["body"].as_str().unwrap_or_default(),
+        "notes": release["notes"].as_str().unwrap_or_default(),
     }))
 }
 
@@ -58,15 +71,11 @@ pub fn app_check() -> Result<Value, String> {
 #[tauri::command(async)]
 pub fn app_install(app: AppHandle) -> Result<(), String> {
     let release = latest()?;
-    let version = release["tag_name"].as_str().filter(|tag| newer(tag)).ok_or("L'app è già aggiornata.")?;
+    let version = release["tag"].as_str().filter(|tag| newer(tag)).ok_or("L'app è già aggiornata.")?;
     let text = |e: std::io::Error| format!("Aggiornamento dell'app non installato: {e}");
     let exe = std::env::current_exe().map_err(text)?;
     let new = exe.with_extension("exe.nuovo");
-    let target = new.to_string_lossy();
-    gh(&["release", "download", version, "--repo", REPO, "--pattern", ASSET, "--output", &target, "--clobber"])?;
-    if !fs::read(&new).map_err(text)?.starts_with(b"MZ") {
-        return Err("Il file scaricato non è un programma valido: resta la versione attuale.".into());
-    }
+    download(version, &new)?;
     let old = previous().map_err(text)?;
     fs::rename(&exe, &old).map_err(text)?;
     if let Err(e) = fs::rename(&new, &exe) {
@@ -79,7 +88,7 @@ pub fn app_install(app: AppHandle) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{newer, number};
+    use super::{download, latest, newer, number};
 
     #[test]
     fn only_newer_well_formed_tags_are_installed() {
@@ -89,5 +98,18 @@ mod tests {
         for tag in ["", "999.0.0", "v999", "v999.0.0-beta", "--help"] {
             assert!(!newer(tag), "{tag}");
         }
+    }
+
+    /// Con la rete: cargo test -- --ignored
+    #[test]
+    #[ignore]
+    fn the_latest_release_can_be_downloaded_without_an_account() {
+        let release = latest().unwrap();
+        let tag = release["tag"].as_str().unwrap();
+        assert!(number(tag).is_some(), "{release}");
+        let file = std::env::temp_dir().join("PathOfTools-prova.exe");
+        download(tag, &file).unwrap();
+        std::fs::remove_file(file).unwrap();
+        assert!(download("v0.0.0", &std::env::temp_dir().join("manca.exe")).is_err());
     }
 }

@@ -5,8 +5,38 @@ cd "$(dirname "$0")"
 app=local.pathoftools.templesolver
 # Gli avvisi di sistema dell'emulatore coprono l'app e prendono il tasto Indietro
 adb shell settings put global hide_error_dialogs 1
-adb install -r ../app/build/outputs/apk/debug/app-debug.apk
+adb install -r nuova.apk
 adb shell am start -W -n $app/.MainActivity
 sleep 12
 adb forward tcp:9333 localabstract:webview_devtools_remote_"$(adb shell pidof $app | tr -d '\r')"
 node prova.mjs
+
+# La versione vecchia propone l'ultima release, la scarica e la consegna ad Android
+tocca() { # testo da aspettare, nome della schermata
+  for _ in $(seq 40); do
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+    dove=$(adb shell cat /sdcard/ui.xml | grep -oiP "text=\"$1\"[^>]*bounds=\"\K[^\"]+" | head -1 || true)
+    if [ -n "$dove" ]; then
+      adb exec-out screencap -p > "$2.png"
+      adb shell input tap $(echo "$dove" | tr -c '0-9\n' ' ' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
+      return
+    fi
+    sleep 2
+  done
+  adb exec-out screencap -p > "$2-manca.png"
+  echo "Non trovo: $1"
+  return 1
+}
+adb uninstall $app
+adb install vecchia.apk
+adb shell appops set $app REQUEST_INSTALL_PACKAGES allow
+adb logcat -c
+adb shell am start -W -n $app/.MainActivity
+tocca Installa 11-proposta
+tocca Update 12-conferma
+# L'APK di prova ha un'altra firma: Android deve rifiutare lo scambio
+sleep 15
+adb exec-out screencap -p > 13-esito.png
+adb logcat -d | grep -i "INSTALL_FAILED_UPDATE_INCOMPATIBLE\|signatures do not match"
+adb shell dumpsys package $app | grep versionName=0.0.1
+echo "Aggiornamento a posto"

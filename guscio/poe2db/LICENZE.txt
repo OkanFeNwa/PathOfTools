@@ -1,4 +1,4 @@
-Fonti di dati.json e delle icone
+Fonti dei file .json, di albero.webp e delle icone
 
 Dati e immagini del gioco: (c) Grinding Gear Games
 

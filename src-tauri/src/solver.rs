@@ -5,7 +5,7 @@ use std::{
     collections::hash_map::DefaultHasher,
     fs,
     hash::{Hash, Hasher},
-    path::{Component, Path},
+    path::{Component, Path, PathBuf},
     process::Command,
     sync::Mutex,
 };
@@ -82,9 +82,9 @@ pub fn serve(app: &AppHandle, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     .expect("intestazioni costanti")
 }
 
-fn run(program: &str, folder: &str, args: &[&str]) -> Result<String, String> {
+fn run_git(folder: &str, args: &[&str]) -> Result<String, String> {
     crate::output(
-        Command::new(program)
+        Command::new(program("git.exe", r"C:\Program Files\Git\cmd\git.exe")?)
             .args(args)
             .current_dir(crate::folder().join(folder))
             .env("GIT_TERMINAL_PROMPT", "0")
@@ -95,7 +95,7 @@ fn run(program: &str, folder: &str, args: &[&str]) -> Result<String, String> {
 }
 
 fn git(args: &[&str]) -> Result<String, String> {
-    run("git", "solver", args)
+    run_git("solver", args)
 }
 
 /// I test sono codice dell'autore: girano senza variabili d'ambiente e possono solo leggere la copia di prova.
@@ -114,13 +114,19 @@ fn test() -> Result<String, String> {
     )
 }
 
-/// Il percorso completo di node: senza PATH nell'ambiente non verrebbe trovato.
-fn node() -> Result<std::path::PathBuf, String> {
+/// Il percorso completo di un programma installato: mai uno trovato accanto all'exe.
+fn program(name: &str, usual: &str) -> Result<PathBuf, String> {
     let path = std::env::var_os("PATH").unwrap_or_default();
     std::env::split_paths(&path)
-        .map(|folder| folder.join("node.exe"))
+        .filter(|folder| folder.is_absolute())
+        .map(|folder| folder.join(name))
+        .chain([PathBuf::from(usual)])
         .find(|file| file.is_file())
-        .ok_or_else(|| "Per aggiornare il solver serve Node.js.".into())
+        .ok_or_else(|| format!("Per il solver serve {name}, che non trovo."))
+}
+
+fn node() -> Result<PathBuf, String> {
+    program("node.exe", r"C:\Program Files\nodejs\node.exe")
 }
 
 fn fixes_id() -> String {
@@ -142,9 +148,9 @@ fn apply_fixes(folder: &str) -> Result<bool, String> {
     fs::write(&file, FIXES).map_err(|e| e.to_string())?;
     let file = file.to_string_lossy();
     let name = ["-c", "user.name=Temple Solver", "-c", "user.email=locale@localhost"];
-    let applied = run("git", folder, &[&name[..], &["am", "--3way", &file]].concat()).is_ok();
+    let applied = run_git(folder, &[&name[..], &["am", "--3way", &file]].concat()).is_ok();
     if !applied {
-        let _ = run("git", folder, &["am", "--abort"]);
+        let _ = run_git(folder, &["am", "--abort"]);
     }
     Ok(applied)
 }
@@ -159,7 +165,7 @@ pub fn prepare() -> Result<bool, String> {
         if half.exists() {
             fs::remove_dir_all(&half).map_err(|e| e.to_string())?;
         }
-        run("git", ".", &["clone", "--quiet", "--config", "core.autocrlf=false", SOURCE, "solver-scarico"])
+        run_git(".", &["clone", "--quiet", "--config", "core.autocrlf=false", SOURCE, "solver-scarico"])
             .and_then(|_| apply_fixes("solver-scarico"))
             .and_then(|_| mark_fixes())
             .and_then(|_| fs::rename(&half, crate::folder().join("solver")).map_err(|e| e.to_string()))
@@ -191,7 +197,7 @@ fn install(version: &str, with_fixes: bool) -> Result<bool, String> {
         let _ = clean();
         return Ok(false);
     }
-    let tested = test().and_then(|_| run("git", TRIAL, &["rev-parse", "HEAD"]));
+    let tested = test().and_then(|_| run_git(TRIAL, &["rev-parse", "HEAD"]));
     let _ = clean();
     let next = tested.map_err(|e| format!("La nuova versione non supera i test: resta quella attuale. {e}"))?;
     git(&["branch", "--force", "precedente", "HEAD"])?;

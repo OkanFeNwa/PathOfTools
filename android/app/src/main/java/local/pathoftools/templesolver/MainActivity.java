@@ -16,8 +16,9 @@ import android.webkit.WebViewClient;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.Map;
+import java.util.Set;
 
-/** Mostra gli strumenti inclusi nell'APK. Non ha permesso Internet: tutto resta sul telefono. */
+/** Mostra gli strumenti inclusi nell'APK. Le pagine non vanno in rete: Internet serve solo a Updater. */
 public class MainActivity extends Activity {
     // Dominio riservato da Android a questo scopo: non esiste in rete
     private static final String HOST = "appassets.androidplatform.net";
@@ -25,6 +26,19 @@ public class MainActivity extends Activity {
     private static final Map<String, String> TYPES = Map.of(
             "html", "text/html", "json", "application/json", "js", "text/javascript", "mjs", "text/javascript", "css", "text/css", "svg", "image/svg+xml",
             "webp", "image/webp", "png", "image/png", "jpg", "image/jpeg");
+
+    // Come su Windows (solver.rs): le pagine non possono inviare nulla in rete
+    private static final Map<String, String> HEADERS = Map.of("Content-Security-Policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; form-action 'none'; base-uri 'none'");
+    // Gli unici collegamenti esterni, come LINKS in main.rs: questi e le pagine di PoE2DB
+    private static final Set<String> LINKS = Set.of(
+            "https://github.com/HonorCodes/a-temple-solver",
+            "https://buymeacoffee.com/honorcodes",
+            "https://github.com/OkanFeNwa/PathOfTools",
+            "https://github.com/repoe-fork/repoe-fork",
+            "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2",
+            "https://www.pathofexile.com/trade2",
+            "https://tauri.app/");
 
     private WebView web;
     private ValueCallback<Uri[]> picked;
@@ -37,6 +51,9 @@ public class MainActivity extends Activity {
         web.setBackgroundColor(Color.rgb(16, 15, 16));
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
+        web.getSettings().setBlockNetworkLoads(true);
+        web.getSettings().setAllowContentAccess(false);
+        web.getSettings().setAllowFileAccess(false);
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
@@ -46,7 +63,9 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if (HOST.equals(request.getUrl().getHost())) return false;
-                open(new Intent(Intent.ACTION_VIEW, request.getUrl()));
+                String url = request.getUrl().toString();
+                if (url.startsWith("https://poe2db.tw/") || LINKS.contains(url))
+                    open(new Intent(Intent.ACTION_VIEW, request.getUrl()));
                 return true;
             }
         });
@@ -68,12 +87,13 @@ public class MainActivity extends Activity {
         });
         setContentView(web);
         web.loadUrl("https://" + HOST + "/index.html");
+        if (saved == null) Updater.check(this);
     }
 
     private WebResourceResponse asset(String path) {
         String type = TYPES.getOrDefault(path.substring(path.lastIndexOf('.') + 1), "application/octet-stream");
         try {
-            return new WebResourceResponse(type, type.startsWith("text/") ? "utf-8" : null,
+            return new WebResourceResponse(type, type.startsWith("text/") ? "utf-8" : null, 200, "OK", HEADERS,
                     getAssets().open(path.substring(1)));
         } catch (IOException e) {
             return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", Map.of(),
