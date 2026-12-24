@@ -1,0 +1,23 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'local.pathoftools.templesolver'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'local.pathoftools.templesolver'
+        minSdk 26
+        targetSdk 34
+        versionCode((findProperty('codice') ?: '1') as int)
+        versionName((findProperty('versione') ?: '0.0.0') as String)
+    }
+    buildFeatures { buildConfig true }
+    signingConfigs {
+        release {
+            storeFile file(System.getenv('FIRMA_FILE') ?: 'manca.keystore')
+            storePassword System.getenv('FIRMA_PASSWORD')
+            keyAlias 'temple'
+            keyPassword System.getenv('FIRMA_PASSWORD')
+        }
+    }
+    buildTypes { release { signingConfig signingConfigs.release } }
+}

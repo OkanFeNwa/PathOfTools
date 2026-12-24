@@ -1,0 +1,14 @@
+/src-tauri/target/
+/src-tauri/gen/
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/app/src/main/assets/
+*.exe
+*.apk
+*.keystore
+/solver/
+/.solver-git/
+/firma-android.txt
+/hotkeys.json
+*.exe.*

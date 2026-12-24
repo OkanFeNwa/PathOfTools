@@ -1,0 +1,176 @@
+//! Il solver originale vive nella cartella dati dell'app, con sopra le nostre correzioni.
+//! Qui lo si scarica, lo si serve alla pagina e lo si aggiorna.
+
+use std::{
+    collections::hash_map::DefaultHasher,
+    fs,
+    hash::{Hash, Hasher},
+    path::{Component, Path},
+    process::Command,
+    sync::Mutex,
+};
+
+use serde_json::{Value, json};
+use tauri::http::{Request, Response, StatusCode, header};
+
+const SOURCE: &str = "https://github.com/HonorCodes/a-temple-solver";
+/// Commit nostri da riapplicare sopra ogni versione dell'autore (git format-patch).
+const FIXES: &str = include_str!("../../correzioni.patch");
+/// Copia temporanea su cui provare la nuova versione.
+const TRIAL: &str = "solver-prova";
+/// Ricorda quali correzioni sono state applicate, per riprovarci quando l'app ne porta di nuove.
+const APPLIED: &str = "correzioni.txt";
+
+static GIT: Mutex<()> = Mutex::new(());
+/// Mostrato al posto del solver finché non è pronto.
+static STATUS: Mutex<String> = Mutex::new(String::new());
+
+pub fn serve(request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+    let path = match request.uri().path().trim_start_matches('/') {
+        "" => "index.html",
+        path => path,
+    };
+    let inside = Path::new(path).components().all(|c| matches!(c, Component::Normal(_)));
+    let mime = match Path::new(path).extension().and_then(|e| e.to_str()) {
+        Some("html") => "text/html",
+        Some("mjs" | "js") => "text/javascript",
+        Some("css") => "text/css",
+        Some("svg") => "image/svg+xml",
+        Some("webp") => "image/webp",
+        Some("png") => "image/png",
+        Some("jpg") => "image/jpeg",
+        Some("json") => "application/json",
+        _ => "application/octet-stream",
+    };
+    let response = Response::builder().header(header::CONTENT_TYPE, mime).header(header::CACHE_CONTROL, "no-store");
+    match fs::read(crate::folder().join("solver").join(path)) {
+        Ok(body) if inside => response.body(body),
+        _ if path == "index.html" => response.body(
+            format!(
+                "<meta charset=utf-8><meta http-equiv=refresh content=1><title>Temple Solver</title>\
+                 <body style='background:#231c17;color:#f3d795;font:18px system-ui;padding:15vh 10vw'>{}",
+                STATUS.lock().unwrap()
+            )
+            .into(),
+        ),
+        _ => response.status(StatusCode::NOT_FOUND).body(Vec::new()),
+    }
+    .expect("intestazioni costanti")
+}
+
+fn run(program: &str, folder: &str, args: &[&str]) -> Result<String, String> {
+    crate::output(
+        Command::new(program)
+            .args(args)
+            .current_dir(crate::folder().join(folder))
+            .env("GIT_TERMINAL_PROMPT", "0")
+            // Se la rete si blocca per 30 secondi, meglio un errore che un'attesa infinita
+            .env("GIT_HTTP_LOW_SPEED_LIMIT", "1000")
+            .env("GIT_HTTP_LOW_SPEED_TIME", "30"),
+    )
+}
+
+fn git(args: &[&str]) -> Result<String, String> {
+    run("git", "solver", args)
+}
+
+fn fixes_id() -> String {
+    let mut hasher = DefaultHasher::new();
+    FIXES.hash(&mut hasher);
+    hasher.finish().to_string()
+}
+
+fn mark_fixes() -> Result<(), String> {
+    fs::write(crate::folder().join(APPLIED), fixes_id()).map_err(|e| e.to_string())
+}
+
+/// Applica le correzioni nella cartella indicata. Se non si applicano la lascia com'era e restituisce false.
+fn apply_fixes(folder: &str) -> Result<bool, String> {
+    if FIXES.trim().is_empty() {
+        return Ok(true);
+    }
+    let file = crate::folder().join("correzioni.patch");
+    fs::write(&file, FIXES).map_err(|e| e.to_string())?;
+    let file = file.to_string_lossy();
+    let name = ["-c", "user.name=Temple Solver", "-c", "user.email=locale@localhost"];
+    let applied = run("git", folder, &[&name[..], &["am", "--3way", &file]].concat()).is_ok();
+    if !applied {
+        let _ = run("git", folder, &["am", "--abort"]);
+    }
+    Ok(applied)
+}
+
+/// All'avvio: scarica il solver se manca e allinea le correzioni a quelle di questa versione dell'app.
+/// Restituisce true se la pagina già aperta va ricaricata.
+pub fn prepare() -> Result<bool, String> {
+    let _guard = GIT.lock().unwrap();
+    if !crate::folder().join("solver").exists() {
+        *STATUS.lock().unwrap() = "Primo avvio: scarico il solver, può volerci un minuto…".into();
+        let half = crate::folder().join("solver-scarico");
+        if half.exists() {
+            fs::remove_dir_all(&half).map_err(|e| e.to_string())?;
+        }
+        run("git", ".", &["clone", "--quiet", "--config", "core.autocrlf=false", SOURCE, "solver-scarico"])
+            .and_then(|_| apply_fixes("solver-scarico"))
+            .and_then(|_| mark_fixes())
+            .and_then(|_| fs::rename(&half, crate::folder().join("solver")).map_err(|e| e.to_string()))
+            .inspect_err(|e| {
+                *STATUS.lock().unwrap() =
+                    format!("Non riesco a scaricare il solver. Servono Internet e Git: poi riavvia l'app.<p>{e}");
+            })?;
+        return Ok(false);
+    }
+    if fs::read_to_string(crate::folder().join(APPLIED)).unwrap_or_default() == fixes_id() {
+        return Ok(false);
+    }
+    let base = git(&["merge-base", "HEAD", "@{upstream}"])?;
+    if !install(&base, true)? {
+        // Riproverà con la prossima versione dell'app
+        mark_fixes()?;
+    }
+    Ok(true)
+}
+
+/// Monta la versione indicata in una copia a parte e la attiva solo se i test passano.
+/// Restituisce false se le correzioni non si applicano.
+fn install(version: &str, with_fixes: bool) -> Result<bool, String> {
+    let path = format!("../{TRIAL}");
+    let clean = || git(&["worktree", "remove", "--force", &path]);
+    let _ = clean();
+    git(&["worktree", "add", "--detach", &path, version])?;
+    if with_fixes && !matches!(apply_fixes(TRIAL), Ok(true)) {
+        let _ = clean();
+        return Ok(false);
+    }
+    let tested = run("node", TRIAL, &["--test"]).and_then(|_| run("git", TRIAL, &["rev-parse", "HEAD"]));
+    let _ = clean();
+    let next = tested.map_err(|e| format!("La nuova versione non supera i test: resta quella attuale. {e}"))?;
+    git(&["branch", "--force", "precedente", "HEAD"])?;
+    // --keep: se tocca file modificati a mano, git si ferma e non cambia nulla
+    git(&["reset", "--keep", &next])
+        .map_err(|e| format!("Aggiornamento non installato, niente è cambiato. {e}"))?;
+    mark_fixes()?;
+    Ok(true)
+}
+
+/// Versione installata e novità disponibili, dalla più recente.
+#[tauri::command(async)]
+pub fn update_check() -> Result<Value, String> {
+    let _guard = GIT.lock().unwrap();
+    git(&["fetch", "--quiet"]).map_err(|e| format!("Controllo non riuscito. {e}"))?;
+    let base = git(&["merge-base", "HEAD", "@{upstream}"])?;
+    let news = git(&["log", "--format=%s", "HEAD..@{upstream}"])?;
+    Ok(json!({
+        "version": git(&["log", "-1", "--format=%cd · %h", "--date=format:%d/%m/%Y", &base])?,
+        "fixes": git(&["log", "--format=%h", "@{upstream}..HEAD"])?.lines().count(),
+        "news": news.lines().collect::<Vec<_>>(),
+    }))
+}
+
+/// Restituisce false se le nostre correzioni sono in conflitto; con drop_fixes installa senza.
+#[tauri::command(async)]
+pub fn update_install(drop_fixes: bool) -> Result<bool, String> {
+    let _guard = GIT.lock().unwrap();
+    let upstream = git(&["rev-parse", "@{upstream}"])?;
+    install(&upstream, !drop_fixes)
+}

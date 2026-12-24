@@ -1,0 +1,203 @@
+From 7bbc017e6f3cc36ba0913fde777437c0f857c4b6 Mon Sep 17 00:00:00 2001
+From: OkanFeNwa <87324379+OkanFeNwa@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 05:19:05 +0100
+Subject: [PATCH] Add a completable room before the Royal Access ritual
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ README.md             |  2 +-
+ app.mjs               |  9 +++++++--
+ engine.test.mjs       |  1 +
+ rush-rewards.test.mjs | 41 ++++++++++++++++++++++++++++++++++++++++-
+ rush.mjs              | 28 ++++++++++++++++++++++++++--
+ 5 files changed, 75 insertions(+), 6 deletions(-)
+
+diff --git a/README.md b/README.md
+index 18a6581..915b27b 100644
+--- a/README.md
++++ b/README.md
+@@ -92,7 +92,7 @@ Select **Atziri Rush** to farm Atziri for Zerphi’s Infamy and Atziri’s Commu
+ 2. Watch the teal route as you add cards. Dashed tiles show gaps. When the hand can finish the route, the board shows the number of placements. Select **Solve rush** and follow the numbers.
+ 3. Select **Architect defeated** after the fight. Enter all the cards you see, including Royal Access if offered. Mark the highlighted tiles once and select **Solve rewards**. Rush can use another reward to close a gap.
+ 4. **Keep Royal Access separate until you can also reach E1.** You can reach E1 first or finish both routes in one turn. A vault can connect the two. Entering with only Royal Access connected risks losing the chamber on exit.
+-5. When both connect to the entrance, complete the Royal Access ritual. Enter at E1, defeat Atziri and use her Medallion at the vault. Update the board before the next run.
++5. When both connect to the entrance, complete the Royal Access ritual. It asks for a completed room, so Rush adds one if the route has only Paths. Enter at E1, defeat Atziri and use her Medallion at the vault. Update the board before the next run.
+ 
+ If you already ran with Royal Access connected and E1 out of reach, select **Already ran?** Review the rooms that survived. The solver clears unconfirmed cards and keeps your medallions.
+ 
+diff --git a/app.mjs b/app.mjs
+index 3f86974..281a695 100644
+--- a/app.mjs
++++ b/app.mjs
+@@ -1,4 +1,4 @@
+-import { bossRoute, calculatePlan } from './rush.mjs'
++import { bossRoute, calculatePlan, ritualNeedsRoom } from './rush.mjs'
+ import { architect, chamber, canMark, newEncounter, pool, encounterPlan } from './encounters.mjs'
+ import { rooms, restricted, offered, biomes, medallionRooms } from './rooms.mjs'
+ import { hint, refreshHint } from './hints.mjs'
+@@ -573,6 +573,11 @@ function rushNote(board) {
+   }
+   const route = bossRoute(board)
+   if (route.stage === 'atziri' && route.ready && skipFight(board, state, 'atziri')) return skipAtziri()
++  if (route.stage === 'atziri' && route.ready && ritualNeedsRoom(board)) {
++    const detail =
++      'The ritual asks for a completed room. Paths and restricted rooms aren’t enough, and rooms behind Royal Access can’t be reached in time.'
++    return `<div class="rushNote danger" role="alert"><strong>Connect a room before you open the temple.</strong> ${hint('Royal Access can’t be completed with Paths alone.', detail)}</div>`
++  }
+   const text = rushAction(route, board)
+   if (rushPreview()?.route.ready && !route.ready) {
+     const target = route.stage === 'atziri' ? 'Atziri' : 'the Architect'
+@@ -1973,7 +1978,7 @@ function showGuide() {
+  </details>
+  <h3>Atziri Rush</h3>
+  <p>Farm Atziri for Atziri’s Communion and Zerphi’s Infamy at level 75+. No confirmed room bonus improves either drop rate.</p>
+- <ol><li>Mark the Architect where he appears in game. Lock the layout, enter your cards and follow the numbers.</li><li>Select <strong>Architect defeated</strong>. Enter every card the console offers. Mark each highlighted tile once. Select <strong>Solve rewards</strong>. When the temple closes, tap the Architect’s new tile.</li><li><strong>Keep Royal Access disconnected until you can also reach E1.</strong> Opening early risks losing the chamber.</li><li>Once both connect to the entrance, complete the Royal Access ritual. Defeat Atziri and use her Medallion at the vault.</li></ol>
++ <ol><li>Mark the Architect where he appears in game. Lock the layout, enter your cards and follow the numbers.</li><li>Select <strong>Architect defeated</strong>. Enter every card the console offers. Mark each highlighted tile once. Select <strong>Solve rewards</strong>. When the temple closes, tap the Architect’s new tile.</li><li><strong>Keep Royal Access disconnected until you can also reach E1.</strong> Opening early risks losing the chamber.</li><li>Once both connect to the entrance, along with at least one ordinary room, complete the Royal Access ritual. Defeat Atziri and use her Medallion at the vault.</li></ol>
+  <p>Fight the bosses on separate runs. If your kills are fast, consider Jado’s Untold Histories for Lineage drops. Pinnacle bosses take 35% less damage. Its effect on the vault is unconfirmed.</p>
+  <h3>1. Earn all 36 Temple points</h3>
+  <p>Before building the full chain, clear Lira Vaal maps northeast of the Atlas start. Defeat the Architect to unlock medallions. Open Royal Access and defeat Atziri in your own temple. Finish the remaining city maps and boss kills until you have all 36 points.</p>
+diff --git a/engine.test.mjs b/engine.test.mjs
+index 7f76dfb..7434a05 100644
+--- a/engine.test.mjs
++++ b/engine.test.mjs
+@@ -781,6 +781,7 @@ test('Atziri requires both Royal Access and E1, even if the Architect is reachab
+   const board = start()
+   board[75] = tile('architect')
+   board[77] = tile('access')
++  board[50] = tile('commander')
+   assert.equal(bossRoute(board).ready, false)
+   for (const i of [67, 58, 49, 40, 31, 22, 13]) board[i] = tile('path')
+   const plan = rushPlan(board, [tile('path', 1, 5), tile('armoury')], [])
+diff --git a/rush-rewards.test.mjs b/rush-rewards.test.mjs
+index b0912ec..743c4a3 100644
+--- a/rush-rewards.test.mjs
++++ b/rush-rewards.test.mjs
+@@ -1,7 +1,7 @@
+ import test from 'node:test'
+ import assert from 'node:assert/strict'
+ import { eligible, options, place, reachable, royalAtRisk, start, tile } from './engine.mjs'
+-import { bossRoute, calculatePlan, rushPlan } from './rush.mjs'
++import { bossRoute, calculatePlan, ritualNeedsRoom, rushPlan } from './rush.mjs'
+ 
+ function approach() {
+   const board = start()
+@@ -89,6 +89,7 @@ test('a spare card can bring a nearby currency chest into the same Atziri run',
+ test('a ready Rush can collect a chosen reward with one card but skips an unwanted vault or distant detour', () => {
+   const board = approach()
+   board[13] = tile('path')
++  board[50] = tile('commander')
+   board[74] = tile('uniques')
+   board[73] = tile('path')
+   board[72] = tile('reward')
+@@ -105,6 +106,7 @@ test('a ready Rush can collect a chosen reward with one card but skips an unwant
+ test('a ready Rush can buff accessible chests without spending a stored card or filling unrelated slots', () => {
+   const board = approach()
+   board[13] = tile('path')
++  board[50] = tile('commander')
+   const hand = [tile('synth'), tile('smithy'), tile('sacrifice')]
+   assert.deepEqual(rushPlan(board, hand, []).moves, [])
+   board[75] = tile('reward')
+@@ -161,3 +163,40 @@ test('a side reward never takes a redraw or exposes Royal Access before E1', ()
+   assert.ok(!reachable(unsafe.board).has(74))
+   checkMoves(board, unsafe)
+ })
++
++test('a Paths-only route to Atziri adds one room so the ritual can be completed', () => {
++  const board = start()
++  for (let i = 67; i >= 22; i -= 9) board[i] = tile('path')
++  board[3] = tile('access')
++  const hand = ['path', 'path', 'garrison', 'smithy', 'commander'].map((id) => tile(id))
++  const plan = rushPlan(board, hand, ['add:smithy'])
++  assert.equal(plan.route.ready, true)
++  assert.equal(plan.moves.length, 3)
++  assert.deepEqual(plan.spend, [])
++  assert.equal(ritualNeedsRoom(plan.board), false)
++  checkMoves(board, plan)
++
++  const stored = rushPlan(board, hand.slice(0, 2), ['add:smithy'])
++  assert.equal(stored.spend.length, 1)
++  assert.equal(ritualNeedsRoom(stored.board), false)
++
++  const paths = rushPlan(board, hand.slice(0, 2), [])
++  assert.equal(paths.route.ready, true)
++  assert.equal(ritualNeedsRoom(paths.board), true)
++})
++
++test('restricted rooms, the Architect and rooms behind Royal Access cannot start the ritual', () => {
++  const board = approach()
++  board[13] = tile('path')
++  assert.equal(ritualNeedsRoom(board), true)
++  board[3] = tile('augments')
++  board[21] = tile('architect')
++  assert.equal(ritualNeedsRoom(board), true)
++  board[3] = tile('garrison')
++  assert.equal(ritualNeedsRoom(board), true)
++  board[50] = tile('garrison')
++  assert.equal(ritualNeedsRoom(board), false)
++  board[4] = null
++  board[50] = null
++  assert.equal(ritualNeedsRoom(board), false)
++})
+diff --git a/rush.mjs b/rush.mjs
+index 3f99fb7..7c0a18b 100644
+--- a/rush.mjs
++++ b/rush.mjs
+@@ -19,7 +19,7 @@ import {
+   solve,
+   future,
+ } from './engine.mjs'
+-import { offered } from './rooms.mjs'
++import { offered, restricted } from './rooms.mjs'
+ 
+ const entrance = 76
+ const gapCost = 10000
+@@ -97,6 +97,17 @@ export function bossRoute(board) {
+   return { stage, target, tiles, gaps, ready: !gaps.length, cost, detour }
+ }
+ 
++// The ritual asks for a completed room, which has to be reachable without crossing Royal Access.
++export function ritualNeedsRoom(board) {
++  const access = board.findIndex((c) => c?.id === 'access')
++  if (access < 0 || !reachable(board).has(access)) return false
++  const before = board.slice()
++  before[access] = null
++  return ![...reachable(before)].some(
++    (i) => !['path', 'architect'].includes(before[i].id) && !restricted.includes(before[i].id),
++  )
++}
++
+ function bonuses(state) {
+   return (state.bonuses ??= lootValue(totals(state.board, state.active, state.rules)))
+ }
+@@ -305,6 +316,19 @@ function nearbyLoot(state, cards, cap) {
+   return best ?? state
+ }
+ 
++function ritualRoom(state, cards, cap) {
++  const { board, active, route } = state
++  if (!route.ready || !ritualNeedsRoom(board)) return state
++  let best
++  for (const next of placements(state, cards, cap, options(board, active))) {
++    if (next.exposed || ritualNeedsRoom(next.board)) continue
++    next.route = bossRoute(next.board)
++    if (slowsRoute(next.route, route)) continue
++    if (!best || comparePlans(next, best) < 0) best = next
++  }
++  return best ?? state
++}
++
+ function slowsRoute(next, current) {
+   return !next.tiles.length || next.cost > current.cost || (next.detour && !current.detour)
+ }
+@@ -360,7 +384,7 @@ export function rushPlan(board, hand, inventory, cap = 3, rules = {}) {
+   }
+   prepareDoor(best, cards, cap)
+   const reroll = canReroll && rushReroll(best, redrawCount(best), cap)
+-  if (!reroll) best = nearbyLoot(best, cards, cap)
++  if (!reroll) best = ritualRoom(nearbyLoot(best, cards, cap), cards, cap)
+   const result = best.board.slice()
+   const spend = []
+   for (const { index, i } of best.moves) {
+-- 
+2.54.0.windows.1
+

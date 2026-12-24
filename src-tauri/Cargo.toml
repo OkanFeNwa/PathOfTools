@@ -1,0 +1,23 @@
+[package]
+name = "temple-overlay"
+version = "1.0.0"
+edition = "2024"
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+# custom-protocol: usa il protocollo interno (vedi solver.rs) anche senza tauri-cli
+tauri = { version = "2", features = ["custom-protocol"] }
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-window-state = "2"
+serde_json = "1"
+xcap = "0.11"
+image = { version = "0.25", default-features = false, features = ["bmp"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
