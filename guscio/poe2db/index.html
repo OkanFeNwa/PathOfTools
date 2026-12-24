@@ -16,7 +16,11 @@
       <input id="search" type="search" aria-label="Cerca" autocomplete="off" />
       <div class="filters" data-for="items">
         <select id="category" aria-label="Categoria"></select>
-        <label><input id="uniques" type="checkbox" /> Solo unici</label>
+        <select id="uniques" aria-label="Unici">
+          <option value="">Unici e altri oggetti</option>
+          <option value="only">Solo unici</option>
+          <option value="hide">Nascondi unici</option>
+        </select>
       </div>
       <div class="filters" data-for="mods" hidden>
         <select id="equip" aria-label="Equipaggiamento"></select>

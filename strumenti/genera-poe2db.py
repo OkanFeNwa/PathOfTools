@@ -14,21 +14,7 @@ OUT = Path(__file__).parent.parent / "guscio/poe2db"
 REPOE = "https://repoe-fork.github.io/poe2/"
 POB = "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2"
 
-CLASSES = {
-    "Bow": "Archi", "Crossbow": "Balestre", "Spear": "Lance", "Warstaff": "Bastoni da combattimento", "Staff": "Bastoni",
-    "Wand": "Bacchette", "Sceptre": "Scettri", "One Hand Mace": "Mazze a una mano", "Two Hand Mace": "Mazze a due mani",
-    "One Hand Sword": "Spade a una mano", "Two Hand Sword": "Spade a due mani", "One Hand Axe": "Asce a una mano",
-    "Two Hand Axe": "Asce a due mani", "Dagger": "Pugnali", "Claw": "Artigli", "Flail": "Flagelli", "TrapTool": "Trappole",
-    "Talisman": "Talismani", "Quiver": "Faretre", "Focus": "Focus", "Buckler": "Brocchieri", "Targe": "Targhe",
-    "CrestShield": "Scudi araldici", "TowerShield": "Scudi a torre", "Helmet": "Elmi", "Body Armour": "Armature",
-    "Gloves": "Guanti", "Boots": "Stivali", "Amulet": "Amuleti", "Ring": "Anelli", "Belt": "Cinture", "Jewel": "Gioielli",
-    "LifeFlask": "Fiasche di vita", "ManaFlask": "Fiasche di mana", "UtilityFlask": "Amuleti da cintura (Charm)",
-    "Active Skill Gem": "Gemme abilità", "Meta Skill Gem": "Gemme abilità", "Support Skill Gem": "Gemme di supporto",
-    "StackableCurrency": "Valuta e materiali", "SoulCore": "Rune e nuclei", "Omen": "Presagi",
-    "Map": "Waystone e tavolette", "TowerAugmentation": "Waystone e tavolette", "Relic": "Reliquie",
-}
-OTHER = "Chiavi e altro"
-# mods_by_base usa i nomi delle classi al plurale
+# Nomi delle classi come nel gioco: in mods_by_base sono al plurale
 PLURAL = {
     "Bows": "Bow", "Crossbows": "Crossbow", "Spears": "Spear", "Quarterstaves": "Warstaff", "Staves": "Staff", "Wands": "Wand",
     "Sceptres": "Sceptre", "One Hand Maces": "One Hand Mace", "Two Hand Maces": "Two Hand Mace",
@@ -39,6 +25,12 @@ PLURAL = {
     "Gloves": "Gloves", "Boots": "Boots", "Amulets": "Amulet", "Rings": "Ring", "Belts": "Belt", "Jewels": "Jewel",
     "Life Flasks": "LifeFlask", "Mana Flasks": "ManaFlask", "Charms": "UtilityFlask",
 }
+CLASSES = {item_class: plural for plural, item_class in PLURAL.items()} | {
+    "Active Skill Gem": "Skill Gems", "Meta Skill Gem": "Skill Gems", "Support Skill Gem": "Support Gems",
+    "StackableCurrency": "Currency", "SoulCore": "Augments", "Omen": "Omens", "Map": "Waystones & Tablets",
+    "TowerAugmentation": "Waystones & Tablets", "Relic": "Relics",
+}
+OTHER = "Other"
 ATTRIBUTES = {
     "str": "Forza", "dex": "Destrezza", "int": "Intelligenza", "str_dex": "Forza e Destrezza",
     "str_int": "Forza e Intelligenza", "dex_int": "Destrezza e Intelligenza", "str_dex_int": "Tutti gli attributi",

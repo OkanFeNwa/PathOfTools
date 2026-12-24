@@ -25,9 +25,12 @@ const icon = (item, size) =>
 function showItems() {
   const all = words()
   const category = $('#category').value
+  const uniques = $('#uniques').value
   const found = data.oggetti.filter(
     (item) =>
-      (!category || item.c === category) && (!$('#uniques').checked || item.r === 'unique') && matches(item.search, all),
+      (!category || item.c === category) &&
+      (!uniques || (item.r === 'unique') === (uniques === 'only')) &&
+      matches(item.search, all),
   )
   // Chi ha le parole nel nome viene prima di chi le ha solo nelle statistiche
   if (all.length) found.sort((a, b) => matches(b.name, all) - matches(a.name, all))
