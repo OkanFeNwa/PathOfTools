@@ -178,7 +178,7 @@ function buildSettings(updated) {
   const installs = all('[data-update="install"]')
   const setStatus = (text) => all('.overlay-status').forEach((p) => (p.textContent = text))
   let solverNews = false
-  let newApp = null
+  let newApp = false
   let dropFixes = false
 
   function setBusy(busy) {
@@ -195,12 +195,12 @@ function buildSettings(updated) {
     const news = []
     const errors = []
     solverNews = dropFixes = false
-    newApp = null
+    newApp = false
     if (app.status === 'fulfilled') {
       const { version, latest, available, notes } = app.value
       $('#overlay-app').textContent = 'App: ' + version
       if (available) {
-        newApp = latest
+        newApp = true
         news.push(`App ${latest}` + (notes ? ': ' + notes : ''))
       }
     } else errors.push(app.reason)
@@ -236,7 +236,7 @@ function buildSettings(updated) {
       }
       if (newApp) {
         setStatus('Scarico la nuova app, poi si riavvia da sola…')
-        return await overlay.invoke('app_install', { version: newApp })
+        return await overlay.invoke('app_install')
       }
       if (done) {
         sessionStorage.overlayUpdated = '1'

@@ -1,5 +1,7 @@
 name: Prova Android
 on: workflow_dispatch
+permissions:
+  contents: read
 jobs:
   prova:
     runs-on: ubuntu-latest

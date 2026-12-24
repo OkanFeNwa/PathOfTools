@@ -21,6 +21,10 @@ const TRIAL: &str = "solver-prova";
 /// Ricorda quali correzioni sono state applicate, per riprovarci quando l'app ne porta di nuove.
 const APPLIED: &str = "correzioni.txt";
 
+/// La pagina non può inviare nulla in rete: le catture dello schermo restano qui.
+const POLICY: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; \
+    connect-src 'self' ipc: http://ipc.localhost; form-action 'none'; base-uri 'none'";
+
 static GIT: Mutex<()> = Mutex::new(());
 /// Mostrato al posto del solver finché non è pronto.
 static STATUS: Mutex<String> = Mutex::new(String::new());
@@ -42,7 +46,7 @@ pub fn serve(request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
         Some("json") => "application/json",
         _ => "application/octet-stream",
     };
-    let response = Response::builder().header(header::CONTENT_TYPE, mime).header(header::CACHE_CONTROL, "no-store");
+    let response = Response::builder().header(header::CONTENT_TYPE, mime).header(header::CACHE_CONTROL, "no-store").header(header::CONTENT_SECURITY_POLICY, POLICY);
     match fs::read(crate::folder().join("solver").join(path)) {
         Ok(body) if inside => response.body(body),
         _ if path == "index.html" => response.body(
@@ -72,6 +76,31 @@ fn run(program: &str, folder: &str, args: &[&str]) -> Result<String, String> {
 
 fn git(args: &[&str]) -> Result<String, String> {
     run("git", "solver", args)
+}
+
+/// I test sono codice dell'autore: girano senza variabili d'ambiente e possono solo leggere la copia di prova.
+fn test() -> Result<String, String> {
+    let trial = crate::folder().join(TRIAL);
+    let mut read = std::ffi::OsString::from("--allow-fs-read=");
+    read.push(&trial);
+    let system = std::env::var_os("SystemRoot").unwrap_or_default();
+    crate::output(
+        Command::new(node()?)
+            .args(["--permission", "--test", "--test-isolation=none"])
+            .arg(read)
+            .current_dir(&trial)
+            .env_clear()
+            .env("SystemRoot", system),
+    )
+}
+
+/// Il percorso completo di node: senza PATH nell'ambiente non verrebbe trovato.
+fn node() -> Result<std::path::PathBuf, String> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path)
+        .map(|folder| folder.join("node.exe"))
+        .find(|file| file.is_file())
+        .ok_or_else(|| "Per aggiornare il solver serve Node.js.".into())
 }
 
 fn fixes_id() -> String {
@@ -142,7 +171,7 @@ fn install(version: &str, with_fixes: bool) -> Result<bool, String> {
         let _ = clean();
         return Ok(false);
     }
-    let tested = run("node", TRIAL, &["--test"]).and_then(|_| run("git", TRIAL, &["rev-parse", "HEAD"]));
+    let tested = test().and_then(|_| run("git", TRIAL, &["rev-parse", "HEAD"]));
     let _ = clean();
     let next = tested.map_err(|e| format!("La nuova versione non supera i test: resta quella attuale. {e}"))?;
     git(&["branch", "--force", "precedente", "HEAD"])?;
