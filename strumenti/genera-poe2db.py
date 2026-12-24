@@ -39,8 +39,8 @@ TAG_ORDER = ("damage physical elemental fire cold lightning chaos attack caster 
              "resistance attribute speed critical ailment bleed poison minion gem aura curse amanamu_mod kurgal_mod ulaman_mod").split()
 TAGS = set(TAG_ORDER)
 ATTRIBUTES = {
-    "str": "Forza", "dex": "Destrezza", "int": "Intelligenza", "str_dex": "Forza e Destrezza",
-    "str_int": "Forza e Intelligenza", "dex_int": "Destrezza e Intelligenza", "str_dex_int": "Tutti gli attributi",
+    "str": "Forza", "dex": "Destrezza", "int": "Intelligenza", "str_dex": "Forza / Destrezza",
+    "str_int": "Forza / Intelligenza", "dex_int": "Destrezza / Intelligenza", "str_dex_int": "Tutti e tre",
 }
 
 

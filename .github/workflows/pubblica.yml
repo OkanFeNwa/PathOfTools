@@ -59,11 +59,9 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with: { pattern: '{windows,android}', merge-multiple: true }
       # Le note sono il messaggio dell'ultimo commit: compaiono nella proposta di aggiornamento
-      # shortcut: TempleSolver.exe serve alla 1.0.1 per aggiornarsi, si toglie quando non la usa più nessuno
-      - run: cp PathOfTools.exe TempleSolver.exe
       # versione.json è quello che le app leggono per sapere se c'è un aggiornamento
       - run: |
           notes=$(git log -1 --format=%s)
           jq -n --arg tag "$GITHUB_REF_NAME" --arg notes "$notes" '{$tag, $notes}' > versione.json
-          gh release create "$GITHUB_REF_NAME" PathOfTools.exe TempleSolver.exe PathOfTools.apk versione.json --title "$GITHUB_REF_NAME" --notes "$notes"
+          gh release create "$GITHUB_REF_NAME" PathOfTools.exe PathOfTools.apk versione.json --title "$GITHUB_REF_NAME" --notes "$notes"
         env: { GH_TOKEN: '${{ github.token }}' }

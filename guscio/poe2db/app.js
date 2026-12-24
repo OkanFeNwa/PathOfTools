@@ -225,7 +225,7 @@ const chips = (label, entries, current, pick) => {
   const nodes = entries.map(([value, text]) => {
     const node = button(text, () => {
       pick(value)
-      document.querySelector('#refine .chips [aria-pressed="true"]')?.focus({ preventScroll: true })
+      document.querySelector(`#refine [aria-label="${label}"] [aria-pressed="true"]`)?.focus({ preventScroll: true })
     })
     node.setAttribute('aria-pressed', value === current)
     return node
@@ -251,7 +251,7 @@ const modRow = ({ r: tiers, g = '' }) => {
 }
 
 // Le sezioni di PoE2DB, una per tipo di modificatore, con prefissi e suffissi affiancati
-function showMods(pool, all, only, pick) {
+function showMods(pool, all, only, pick, bases) {
   const kinds = { prefix: 'Prefissi', suffix: 'Suffissi', '': '' }
   const types = {}
   let total = 0
@@ -269,6 +269,7 @@ function showMods(pool, all, only, pick) {
   }
   const entries = Object.entries(types)
   $('#refine').replaceChildren(
+    ...bases,
     chips('Tipo di modificatore', [['', 'Tutti'], ...entries.map(([title, { count }]) => [title, `${title} (${count})`])], only, pick),
   )
   say(
@@ -487,33 +488,59 @@ ROUTES.unique = (kind = 'weapon') => {
   })
 }
 
+// Resta passando da un attributo all'altro dello stesso equipaggiamento
+let modType = {}
+
 ROUTES.modifiers = (category, index) => {
-  const pools = data.equip.map((pool, id) => ({ ...pool, id })).filter((pool) => pool.c === category)
-  const pool = pools.find((pool) => pool.id === Number(index)) ?? pools[0]
-  const path = 'modifiers/' + encodeURIComponent(category)
-  let type = ''
+  const pools = data.equip.map((pool, id) => ({ ...pool, id }))
+  const mine = pools.filter((pool) => pool.c === category)
+  const pool = mine.find((pool) => pool.id === Number(index)) ?? mine[0]
+  if (pool && (modType.category !== category || !pool.s.some(([title]) => title === modType.title))) modType = { category, title: '' }
+  const link = (pool) => `modifiers/${encodeURIComponent(pool.c)}/${pool.id}`
+  // Le armature e i gioielli cambiano modificatori con l'attributo richiesto: ognuno ha il suo riquadro, come su PoE2DB
+  const split = (name) => /^(Helmets|Body Armours|Gloves|Boots|Jewels)$/.test(name)
+  const count = (pool) => `${pool.s.reduce((sum, [, , ids]) => sum + ids.length, 0)} modificatori`
+  const example = (pool) => data.oggetti.find((item) => item.k === pool.id && item.i && item.r === 'normal' && !item.rune)
   page({
     title: category ?? 'Modifiers',
     parent: category && ['modifiers', 'Modifiers'],
     source: category ? category.replace(/ /g, '_') + '#ModifiersCalc' : 'Modifiers',
     tabs: category ? pageTabs(category, 'modifiers') : [],
     placeholder: category ? 'Cerca un modificatore, es. life' : 'Cerca un equipaggiamento',
-    // Il secondo elenco serve solo quando i modificatori cambiano con l'attributo o con la base
-    filters: [
-      categorySelect('modifiers', data.equip, category),
-      pools.length > 1 &&
-        select('Tipo', pools.map((entry) => new Option(entry.l || 'Tutti', entry.id, false, entry === pool)), (id) => (location.hash = `${path}/${id}`)),
-    ].filter(Boolean),
+    filters: [categorySelect('modifiers', data.equip, category)],
     show(all) {
-      if (pool)
-        return showMods(pool, all, type, (title) => {
-          type = title
+      if (pool) {
+        const pick = (title) => {
+          modType.title = title
           refresh()
-        })
-      const found = data.equip.filter((entry) => matches(entry.c.toLowerCase(), all))
+        }
+        const bases = mine.length > 1 ? [chips('Attributi o base', mine.map((entry) => [entry.id, entry.l || 'Tutti']), pool.id, (id) => (location.hash = link(mine.find((entry) => entry.id === id))))] : []
+        return showMods(pool, all, modType.title, pick, bases)
+      }
+      const found = pools.filter((entry) => matches(`${entry.c} ${entry.l}`.toLowerCase(), all))
       say(found.length ? 'Scegli un equipaggiamento per vedere i modificatori che può avere.' : 'Nessun equipaggiamento con questo nome.')
-      const total = (name) => data.equip.find((entry) => entry.c === name)
-      categoryTiles('modifiers', found, (name) => `${total(name).s.reduce((sum, [, , ids]) => sum + ids.length, 0)} modificatori`)
+      results(
+        'index',
+        ...grouped(found).flatMap(([title, names]) => [
+          names.some((name) => !split(name)) &&
+            section(
+              title,
+              el(
+                'div',
+                { className: 'tiles' },
+                ...names
+                  .filter((name) => !split(name))
+                  .map((name) => {
+                    const first = found.find((entry) => entry.c === name)
+                    return tile(`modifiers/${encodeURIComponent(name)}`, name, count(first), example(first))
+                  }),
+              ),
+            ),
+          ...names.filter(split).map((name) =>
+            section(name, el('div', { className: 'tiles' }, ...found.filter((entry) => entry.c === name).map((entry) => tile(link(entry), entry.l, count(entry), example(entry))))),
+          ),
+        ]).filter(Boolean),
+      )
     },
   })
 }
