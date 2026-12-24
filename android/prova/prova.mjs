@@ -80,7 +80,7 @@ const open = async (hash, name) => {
   shot(name)
 }
 await open('skill-gems', '8-gemme')
-await run(`[...db().querySelectorAll('.items button')].find(x => /^Fireball/.test(x.innerText)).click(); 1`)
+await run(`[...db().querySelectorAll('.items button')].find(x => /^Fireball/.test(x.textContent)).click(); 1`)
 await wait(1500)
 shot('9-gemma')
 assert.match(await run(`db().querySelector('#item').innerText`), /266 to 399/)
