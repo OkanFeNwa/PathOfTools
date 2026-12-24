@@ -17,11 +17,13 @@ use std::{
 
 use image::{DynamicImage, ImageFormat};
 use serde_json::json;
-use tauri::{AppHandle, Manager, State, WebviewWindow, WebviewWindowBuilder, ipc::Response};
+use tauri::{AppHandle, Manager, State, WebviewWindow, WebviewWindowBuilder, ipc::Response, webview::NewWindowResponse};
 use tauri_plugin_window_state::StateFlags;
 use xcap::{Monitor, Window};
 
 const GAME: &str = "Path of Exile 2";
+/// Gli unici collegamenti esterni del solver, aperti nel browser.
+const LINKS: [&str; 2] = ["https://github.com/HonorCodes/a-temple-solver", "https://buymeacoffee.com/honorcodes"];
 
 /// Ultima cattura, in BMP, in attesa che la pagina la ritiri.
 struct Shot(Mutex<Vec<u8>>);
@@ -153,6 +155,14 @@ fn main() {
                 // Lascia al solver il trascinamento degli screenshot
                 .disable_drag_drop_handler()
                 .initialization_script(script)
+                // La pagina resta sul solver: un altro indirizzo potrebbe portare fuori le catture
+                .on_navigation(|url| url.host_str() == Some("tauri.localhost"))
+                .on_new_window(|url, _| {
+                    if LINKS.contains(&url.as_str()) {
+                        let _ = Command::new("explorer").arg(url.as_str()).spawn();
+                    }
+                    NewWindowResponse::Deny
+                })
                 .build()?;
             let handle = app.handle().clone();
             thread::spawn(move || {
