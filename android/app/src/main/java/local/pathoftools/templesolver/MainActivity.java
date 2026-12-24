@@ -17,13 +17,13 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.Map;
 
-/** Mostra il solver incluso nell'APK. Non ha permesso Internet: tutto resta sul telefono. */
+/** Mostra gli strumenti inclusi nell'APK. Non ha permesso Internet: tutto resta sul telefono. */
 public class MainActivity extends Activity {
     // Dominio riservato da Android a questo scopo: non esiste in rete
     private static final String HOST = "appassets.androidplatform.net";
     private static final int PICK_IMAGE = 1;
     private static final Map<String, String> TYPES = Map.of(
-            "html", "text/html", "mjs", "text/javascript", "css", "text/css", "svg", "image/svg+xml",
+            "html", "text/html", "js", "text/javascript", "mjs", "text/javascript", "css", "text/css", "svg", "image/svg+xml",
             "webp", "image/webp", "png", "image/png", "jpg", "image/jpeg");
 
     private WebView web;
@@ -74,7 +74,7 @@ public class MainActivity extends Activity {
         String type = TYPES.getOrDefault(path.substring(path.lastIndexOf('.') + 1), "application/octet-stream");
         try {
             return new WebResourceResponse(type, type.startsWith("text/") ? "utf-8" : null,
-                    getAssets().open("solver" + path));
+                    getAssets().open(path.substring(1)));
         } catch (IOException e) {
             return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", Map.of(),
                     new ByteArrayInputStream(new byte[0]));
@@ -99,7 +99,6 @@ public class MainActivity extends Activity {
     /** Indietro chiude la finestra aperta nel solver; se non ce n'è, esce. */
     @Override
     public void onBackPressed() {
-        web.evaluateJavascript("(d => d ? (d.close(), true) : false)(document.querySelector('dialog[open]'))",
-                closed -> { if (!"true".equals(closed)) finish(); });
+        web.evaluateJavascript("goBack()", closed -> { if (!"true".equals(closed)) finish(); });
     }
 }

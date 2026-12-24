@@ -5,8 +5,8 @@ use std::{fs, path::Path, process::Command};
 use serde_json::{Value, json};
 use tauri::AppHandle;
 
-const REPO: &str = "OkanFeNwa/temple-solver-app";
-const ASSET: &str = "TempleSolver.exe";
+const REPO: &str = "OkanFeNwa/PathOfTools";
+const ASSET: &str = "PathOfTools.exe";
 
 fn gh(args: &[&str]) -> Result<String, String> {
     // Percorso completo se c'è: un PATH malformato può nascondere gh

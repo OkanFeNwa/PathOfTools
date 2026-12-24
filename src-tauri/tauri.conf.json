@@ -1,5 +1,5 @@
 {
-  "productName": "Temple Solver",
+  "productName": "PathOfTools",
   "identifier": "local.pathoftools.temple-overlay",
   "app": { "windows": [], "security": { "csp": null } }
 }

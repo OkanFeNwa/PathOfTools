@@ -1,5 +1,5 @@
 //! Il solver originale vive nella cartella dati dell'app, con sopra le nostre correzioni.
-//! Qui lo si scarica, lo si serve alla pagina e lo si aggiorna.
+//! Qui lo si scarica, lo si aggiorna e si servono i file: la cornice da guscio/, il solver sotto temple/.
 
 use std::{
     collections::hash_map::DefaultHasher,
@@ -46,10 +46,20 @@ pub fn serve(request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
         Some("json") => "application/json",
         _ => "application/octet-stream",
     };
+    let shell = match path {
+        "index.html" => Some(include_str!("../../guscio/index.html")),
+        "style.css" => Some(include_str!("../../guscio/style.css")),
+        "app.js" => Some(include_str!("../../guscio/app.js")),
+        _ => None,
+    };
     let response = Response::builder().header(header::CONTENT_TYPE, mime).header(header::CACHE_CONTROL, "no-store").header(header::CONTENT_SECURITY_POLICY, POLICY);
-    match fs::read(crate::folder().join("solver").join(path)) {
-        Ok(body) if inside => response.body(body),
-        _ if path == "index.html" => response.body(
+    if let Some(text) = shell {
+        return response.body(text.into()).expect("intestazioni costanti");
+    }
+    let file = path.strip_prefix("temple/").filter(|_| inside).map(|p| crate::folder().join("solver").join(p));
+    match file.and_then(|f| fs::read(f).ok()) {
+        Some(body) => response.body(body),
+        _ if path == "temple/index.html" => response.body(
             format!(
                 "<meta charset=utf-8><meta http-equiv=refresh content=1><title>Temple Solver</title>\
                  <body style='background:#231c17;color:#f3d795;font:18px system-ui;padding:15vh 10vw'>{}",

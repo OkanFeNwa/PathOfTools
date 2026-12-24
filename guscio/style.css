@@ -1,0 +1,37 @@
+:root { color-scheme: dark; font: 15px/1.5 system-ui, sans-serif; color: #f5eee3; background: #100f10 }
+* { box-sizing: border-box }
+body { display: flex; height: 100vh; height: 100dvh; margin: 0 }
+iframe { flex: 1; min-width: 0; min-height: 0; border: 0 }
+button { font: inherit; color: inherit; background: none; border: 1px solid transparent; border-radius: 7px; cursor: pointer }
+button:disabled { cursor: default }
+:focus-visible { outline: 2px solid #ffdb9e; outline-offset: 2px }
+
+nav { display: flex; flex-direction: column; gap: 6px; width: 92px; padding: 10px 6px; background: #161415; border-right: 1px solid #39332c }
+nav button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  min-height: 64px; padding: 8px 2px; font-size: 12px; line-height: 1.25; color: #b8b2aa }
+nav button:hover:enabled { color: #f5eee3; background: #231c17 }
+nav button[aria-current] { color: #ffdb9e; background: #231c17; border-color: #6b5836 }
+nav small { font-size: 11px; color: #e6c185 }
+#overlay-gear { margin-top: auto }
+#overlay-gear.news::after { content: ''; position: absolute; top: 7px; right: 22px; width: 10px; height: 10px; border-radius: 50%; background: #eaca86 }
+
+dialog { width: min(420px, calc(100vw - 24px)); max-height: calc(100vh - 24px); padding: 20px; color: #f1e8d8; background: #1a1919;
+  border: 1px solid #39332c; border-radius: 12px }
+dialog::backdrop { background: #000a }
+dialog h2 { margin: 0 0 8px; font: 24px/1.2 Georgia, serif }
+dialog h3 { margin: 18px 0 8px }
+dialog button { min-width: 90px; min-height: 40px; padding: 6px 14px }
+dialog button:disabled { opacity: .5 }
+dialog ul { max-height: 30vh; overflow: auto; margin: 8px 0; padding-left: 20px }
+dialog ul:empty, .overlay-status:empty { display: none }
+dialog form { margin-top: 18px; text-align: right }
+.secondary { background: #231f1d; border-color: #4b4238 }
+.primary { background: #e6c185; color: #21180c; font-weight: 600 }
+.overlay-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 }
+
+@media (max-width: 700px) {
+  body { flex-direction: column-reverse }
+  nav { flex-direction: row; width: auto; padding: 4px 6px; border: 0; border-top: 1px solid #39332c }
+  nav button { flex: 1; min-height: 58px; padding: 4px 2px; gap: 1px }
+  #overlay-gear { margin: 0 }
+}

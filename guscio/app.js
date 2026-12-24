@@ -1,5 +1,6 @@
-// Ponte tra il guscio Rust e il solver. Gira nella pagina prima del solver:
-// è il posto giusto per aggiungere funzioni o stile senza toccare la cartella solver/.
+// La cornice di PathOfTools: barra, impostazioni e collegamento con il solver, che sta nel suo iframe.
+const frame = document.querySelector('#temple')
+
 window.overlay = {
   invoke: (command, args) => window.__TAURI_INTERNALS__.invoke(command, args),
 
@@ -18,21 +19,26 @@ window.overlay = {
     setTimeout(() => toast.remove(), 6000)
   },
 
-  // Passa la cattura al solver come se fosse stata incollata con Ctrl+V
+  // Consegna un'immagine al solver come se fosse stata incollata con Ctrl+V
+  paste(clipboardData) {
+    frame.contentDocument.body.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, clipboardData }))
+  },
+
   async capture() {
-    const modal = document.querySelector('#modal')
+    const solver = frame.contentDocument
+    const modal = solver.querySelector('#modal')
     if (!modal) return // il solver si sta ancora scaricando
-    for (const dialog of document.querySelectorAll('.overlay-dialog[open]')) dialog.close()
+    for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close()
     if (modal.open && !modal.querySelector('.capture'))
       return overlay.say('Chiudi prima la finestra aperta, poi ripeti la cattura.')
-    const button = document.querySelector('[data-act="capture"]')
+    const button = solver.querySelector('[data-act="capture"]')
     if (!button || button.hidden)
       return overlay.say('In questa fase il solver non accetta screenshot: completa prima il passaggio.')
     const bmp = await overlay.invoke('screenshot')
     if (!bmp.byteLength) return
     const clipboardData = new DataTransfer()
     clipboardData.items.add(new File([bmp], 'schermo.bmp', { type: 'image/bmp' }))
-    document.body.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, clipboardData }))
+    overlay.paste(clipboardData)
   },
 }
 
@@ -49,21 +55,17 @@ function readKey(event) {
   return [...mods, event.code].join('+')
 }
 
-function buildSettings(updated) {
+function buildSettings() {
   const gear = document.createElement('button')
   gear.type = 'button'
-  gear.className = 'tool'
   gear.id = 'overlay-gear'
   gear.innerHTML =
-    '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">' +
+    '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">' +
     '<circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="7"/>' +
-    '<path d="M12 1v4m0 14v4M1 12h4m14 0h4M4.2 4.2 7 7m10 10 2.8 2.8M19.8 4.2 17 7M7 17l-2.8 2.8"/></svg>'
-  document.querySelector('#nav').append(gear)
-  const label = document.querySelector('[data-act="capture"] span')
-  if (label) label.textContent = 'Paste or upload image'
+    '<path d="M12 1v4m0 14v4M1 12h4m14 0h4M4.2 4.2 7 7m10 10 2.8 2.8M19.8 4.2 17 7M7 17l-2.8 2.8"/></svg>Impostazioni'
+  document.querySelector('nav').append(gear)
 
   const dialog = document.createElement('dialog')
-  dialog.className = 'overlay-dialog'
   dialog.setAttribute('aria-labelledby', 'overlay-title')
   dialog.innerHTML = `
     <h2 id="overlay-title">Impostazioni</h2>
@@ -84,7 +86,6 @@ function buildSettings(updated) {
     <form method="dialog"><button class="secondary">Chiudi</button></form>`
 
   const proposal = document.createElement('dialog')
-  proposal.className = 'overlay-dialog'
   proposal.setAttribute('aria-labelledby', 'overlay-proposal')
   proposal.innerHTML = `
     <h2 id="overlay-proposal">Aggiornamento disponibile</h2>
@@ -95,22 +96,6 @@ function buildSettings(updated) {
       <button class="secondary">Non ora</button>
       <button type="button" class="primary" data-update="install">Installa</button>
     </form>`
-  const style = document.createElement('style')
-  style.textContent = `
-    #overlay-gear { position: relative }
-    #overlay-gear.news::after { content: ''; position: absolute; top: 5px; right: 5px; width: 10px; height: 10px;
-      border-radius: 50%; background: #eaca86 }
-    .overlay-dialog { width: min(420px, calc(100vw - 24px)); padding: 20px; color: #f1e8d8 }
-    .overlay-dialog::backdrop { background: #000a }
-    .overlay-dialog h3 { margin: 18px 0 8px }
-    .overlay-dialog button { width: auto; min-width: 90px; min-height: 40px; padding: 6px 14px }
-    .overlay-dialog ul { max-height: 30vh; overflow: auto; margin: 8px 0; padding-left: 20px }
-    .overlay-dialog ul:empty { display: none }
-    .overlay-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 }
-    .overlay-dialog form { margin-top: 18px; text-align: right }
-    .overlay-status:empty { display: none }
-    @media (max-width: 480px) { header .brand img { display: none } }`
-  document.head.append(style)
   document.body.append(dialog, proposal)
 
   const $ = (selector) => dialog.querySelector(selector)
@@ -222,7 +207,8 @@ function buildSettings(updated) {
     gear.title = news.length ? 'Impostazioni · aggiornamento disponibile' : 'Impostazioni'
     gear.setAttribute('aria-label', gear.title)
     setBusy(false)
-    if (atStart && news.length && !document.querySelector('dialog[open]')) proposal.showModal()
+    const open = [document, frame.contentDocument].some((page) => page.querySelector('dialog[open]'))
+    if (atStart && news.length && !open) proposal.showModal()
   }
 
   async function installUpdates() {
@@ -239,8 +225,10 @@ function buildSettings(updated) {
         return await overlay.invoke('app_install')
       }
       if (done) {
-        sessionStorage.overlayUpdated = '1'
-        return location.reload()
+        proposal.close()
+        frame.contentWindow.location.reload()
+        overlay.say('Solver aggiornato.')
+        return checkUpdates(false)
       }
       dropFixes = true
       for (const button of installs) button.textContent = 'Installa senza'
@@ -254,14 +242,25 @@ function buildSettings(updated) {
   }
   check.addEventListener('click', () => checkUpdates(false))
   for (const button of installs) button.addEventListener('click', installUpdates)
-  // Dopo un aggiornamento la pagina si ricarica: niente seconda proposta
-  checkUpdates(!updated)
+  checkUpdates(true)
 }
 
-addEventListener('load', () => {
-  if (!document.querySelector('#nav')) return // il solver si sta ancora scaricando
-  const updated = sessionStorage.overlayUpdated
-  delete sessionStorage.overlayUpdated
-  overlay.say(updated ? 'Solver aggiornato.' : overlayHello)
-  buildSettings(updated)
+frame.addEventListener('load', () => {
+  const label = frame.contentDocument.querySelector('[data-act="capture"] span')
+  if (label) label.textContent = 'Paste or upload image'
 })
+// Dopo un clic sulla barra il solver non riceve più Ctrl+V: glielo si passa
+document.addEventListener('paste', (event) => overlay.paste(event.clipboardData))
+
+// Il tasto Indietro di Android: chiude la finestra aperta nel solver, se c'è
+window.goBack = () => {
+  const dialog = frame.contentDocument.querySelector('dialog[open]')
+  dialog?.close()
+  return !!dialog
+}
+
+// Tasti e aggiornamenti esistono solo su Windows
+if (window.__TAURI_INTERNALS__) {
+  overlay.say(overlayHello)
+  buildSettings()
+}

@@ -2524,6 +2524,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "pathoftools"
+version = "1.1.0"
+dependencies = [
+ "image",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-global-shortcut",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-window-state",
+ "xcap",
+]
+
+[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3642,20 +3656,6 @@ dependencies = [
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "temple-overlay"
-version = "1.0.1"
-dependencies = [
- "image",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-global-shortcut",
- "tauri-plugin-single-instance",
- "tauri-plugin-window-state",
- "xcap",
 ]
 
 [[package]]

@@ -154,15 +154,15 @@ fn main() {
             let (keys, hello) = keys::load(app.handle());
             app.manage(keys);
             let hello = json!(hello);
-            let script = format!("const overlayHello = {hello};\n{}", include_str!("../../overlay.js"));
+            let script = format!("window.overlayHello = {hello}");
             WebviewWindowBuilder::new(app, "main", Default::default())
-                .title("Temple Solver")
-                .inner_size(1240.0, 900.0)
+                .title("PathOfTools")
+                .inner_size(1330.0, 900.0)
                 .min_inner_size(340.0, 400.0)
                 // Lascia al solver il trascinamento degli screenshot
                 .disable_drag_drop_handler()
                 .initialization_script(script)
-                // La pagina resta sul solver: un altro indirizzo potrebbe portare fuori le catture
+                // La finestra resta sull'app: un altro indirizzo potrebbe portare fuori le catture
                 .on_navigation(|url| url.host_str() == Some("tauri.localhost"))
                 .on_new_window(|url, _| {
                     if LINKS.contains(&url.as_str()) {
@@ -175,7 +175,7 @@ fn main() {
             thread::spawn(move || {
                 let script = match solver::prepare() {
                     Ok(false) => return,
-                    Ok(true) => "location.reload()".to_string(),
+                    Ok(true) => "frame.contentWindow.location.reload()".to_string(),
                     Err(e) => format!("window.overlay?.say({})", json!(e)),
                 };
                 let _ = panel(&handle).eval(script);
@@ -183,5 +183,5 @@ fn main() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("avvio di Temple Solver non riuscito");
+        .expect("avvio di PathOfTools non riuscito");
 }
