@@ -89,7 +89,7 @@ final class Updater {
         PackageInstaller.SessionParams params =
                 new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(app.getPackageName());
-        // Dal secondo aggiornamento in poi Android può saltare la sua conferma: quella dell'app resta
+        // Dopo il primo consenso Android 12 e successivi possono saltare la loro conferma: quella dell'app resta
         if (Build.VERSION.SDK_INT >= 31)
             params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
         int id = installer.createSession(params);
