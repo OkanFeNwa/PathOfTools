@@ -29,11 +29,15 @@ tocca() { # testo da aspettare, nome della schermata
 }
 adb uninstall $app
 adb install vecchia.apk
-adb shell appops set $app REQUEST_INSTALL_PACKAGES allow
 adb logcat -c
 adb shell am start -W -n $app/.MainActivity
 tocca Installa 11-proposta
-# Con il consenso già dato Android 12 e successivi aggiornano senza altra conferma
+# Il percorso di chi aggiorna per la prima volta: consenso nelle impostazioni, ritorno e conferma
+tocca Settings 12-consenso
+tocca "Allow from this source" 12-interruttore
+sleep 2
+adb shell input keyevent BACK
+tocca Update 12-conferma
 for _ in $(seq 30); do
   sleep 2
   adb shell dumpsys package $app | grep versionName= > versione.txt
