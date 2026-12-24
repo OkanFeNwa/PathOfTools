@@ -1,5 +1,6 @@
 :root { color-scheme: dark; font: 15px/1.5 system-ui, sans-serif; color: #f5eee3; background: #100f10;
   --line: #39332c; --muted: #b8b2aa; --gold: #e6c185; --mod: #a3a3ff;
+  --glass: blur(18px) saturate(170%);
   --unique: #e0925a; --normal: #f1ece4; --gem: #4cc7bd; --currency: #d3c39c }
 * { box-sizing: border-box }
 [hidden] { display: none !important }
@@ -10,7 +11,9 @@ button { cursor: pointer }
 a { color: var(--gold) }
 
 header { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
-  margin: 0 calc(-1 * clamp(12px, 3vw, 36px)); padding: 14px clamp(12px, 3vw, 36px); background: #100f10; border-bottom: 1px solid var(--line) }
+  margin: 0 calc(-1 * clamp(12px, 3vw, 36px)); padding: 14px clamp(12px, 3vw, 36px); border-bottom: 1px solid #ffffff1f }
+/* Il vetro sta su ::before: sull'header stesso toglierebbe la sfocatura ai menu che contiene */
+header::before { content: ''; position: absolute; inset: 0; z-index: -1; background: #100f10a6; backdrop-filter: var(--glass) }
 .views { display: flex }
 .views button { min-height: 42px; padding: 6px 16px; background: none; border: 1px solid var(--line); color: var(--muted) }
 .views button:first-child { border-radius: 7px 0 0 7px }
@@ -20,6 +23,37 @@ header { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; a
 #search, select { min-height: 42px; padding: 6px 12px; background: #1a1919; border: 1px solid #4b4238; border-radius: 7px }
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px }
 select { max-width: 100% }
+
+/* Menu a tendina in vetro. Dove appearance: base-select non esiste resta il menu del sistema */
+@supports (appearance: base-select) {
+  select, ::picker(select) { appearance: base-select }
+  select { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; white-space: nowrap; cursor: pointer }
+  select:hover, select:open { border-color: #8a7550 }
+  select::picker-icon { content: '▾'; color: var(--gold); transition: rotate .15s }
+  select:open::picker-icon { rotate: 180deg }
+  ::picker(select) { margin-top: 6px; padding: 8px; max-height: min(560px, 70vh); overflow: auto; scrollbar-width: thin; scrollbar-color: #ffffff4d transparent;
+    color: #f5eee3; border: 1px solid #ffffff2e; border-radius: 16px;
+    background: linear-gradient(160deg, #ffffff24, #ffffff0a 35%, #ffffff05), #1b1613a8; backdrop-filter: var(--glass);
+    box-shadow: inset 0 1px #ffffff40, inset 0 -1px #ffffff14, 0 18px 44px #000a }
+  option { min-height: 36px; padding: 6px 12px; border-radius: 9px; cursor: pointer }
+  option::checkmark { display: none }
+  option:hover, option:focus-visible { background: #ffffff1f; outline: none }
+  option:checked { background: #e6c18538; color: #ffe3b0; font-weight: 600 }
+  optgroup { padding: 4px 0 8px }
+  legend { padding: 4px 12px; font-size: 13px; font-weight: 600; color: var(--gold) }
+  /* Una colonna per gruppo; gemme e altro condividono l'ultima */
+  @media (min-width: 900px) {
+    .grouped:open::picker(select) { display: grid; grid-auto-columns: max-content; grid-template-rows: auto auto 1fr; max-height: 80vh }
+    .grouped > option { grid-column: 1 / -1; justify-self: start }
+    optgroup { grid-row: 2 / span 2 }
+    optgroup:nth-of-type(5) { grid-row: 2 }
+    optgroup:nth-of-type(6) { grid-column: 5; grid-row: 3 }
+  }
+  @media (max-width: 700px) { option { min-height: 44px; align-items: center } }
+}
+@media (prefers-reduced-transparency: reduce) {
+  header::before, ::picker(select) { background: #1a1614; backdrop-filter: none }
+}
 
 #count { margin: 14px 0 10px; color: var(--muted) }
 .items { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 2px 18px }

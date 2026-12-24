@@ -7,6 +7,15 @@ const SECTIONS = {
   d_suffix: 'Suffissi dissacrati (Desecrated)',
   corrupted: 'Corruzione',
 }
+// Le categorie che non sono in elenco finiscono in "Altro"
+const GROUPS = {
+  'Armi a una mano': ['One Hand Maces', 'One Hand Swords', 'One Hand Axes', 'Daggers', 'Claws', 'Flails', 'Spears', 'Wands', 'Sceptres'],
+  'Armi a due mani': ['Two Hand Maces', 'Two Hand Swords', 'Two Hand Axes', 'Quarterstaves', 'Bows', 'Crossbows', 'Staves', 'Traps',
+    'Talismans'],
+  Armature: ['Helmets', 'Body Armours', 'Gloves', 'Boots', 'Bucklers', 'Targes', 'Crest Shields', 'Tower Shields', 'Foci', 'Quivers'],
+  Accessori: ['Amulets', 'Rings', 'Belts', 'Jewels', 'Charms', 'Life Flasks', 'Mana Flasks'],
+  Gemme: ['Skill Gems', 'Support Gems'],
+}
 let data
 let view = 'items'
 let shown = PAGE
@@ -155,6 +164,15 @@ function setView(next) {
   scrollTo(0, 0)
 }
 
+// Le opzioni di un menu, divise per gruppo
+function grouped(entries) {
+  const names = new Set(entries.map((entry) => entry.c))
+  const known = Object.entries(GROUPS).map(([title, all]) => [title, all.filter((name) => names.delete(name))])
+  return [...known, ['Altro', [...names].sort()]]
+    .filter(([, list]) => list.length)
+    .map(([title, list]) => el('optgroup', { label: title }, el('legend', { textContent: title }), ...list.map((name) => new Option(name))))
+}
+
 async function start() {
   data = await (await fetch('dati.json')).json()
   for (const item of data.oggetti) {
@@ -162,9 +180,8 @@ async function start() {
     item.search = [item.n, item.b, item.c, ...(item.x ?? []), ...(item.m ?? [])].join('\n').toLowerCase()
   }
   for (const group of data.gruppi) group.search = [group.t, ...group.r.flat()].join('\n').toLowerCase()
-  const categories = [...new Set(data.oggetti.map((item) => item.c))].sort((a, b) => a.localeCompare(b, 'it'))
-  $('#category').append(new Option('Tutte le categorie', ''), ...categories.map((name) => new Option(name)))
-  $('#equip').append(...[...new Set(data.equip.map((pool) => pool.c))].map((name) => new Option(name)))
+  $('#category').append(new Option('Tutte le categorie', ''), ...grouped(data.oggetti))
+  $('#equip').append(...grouped(data.equip))
   $('#version').textContent = 'Versione del gioco: ' + data.versione
   fillKinds()
 
