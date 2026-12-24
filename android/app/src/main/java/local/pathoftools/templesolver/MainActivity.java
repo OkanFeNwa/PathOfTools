@@ -65,6 +65,7 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if (HOST.equals(request.getUrl().getHost())) return false;
                 String url = request.getUrl().toString();
+                if (url.equals("pathoftools:aggiorna")) Updater.check(MainActivity.this, true);
                 if (url.startsWith("https://poe2db.tw/") || LINKS.contains(url))
                     open(new Intent(Intent.ACTION_VIEW, request.getUrl()));
                 return true;
@@ -88,10 +89,13 @@ public class MainActivity extends Activity {
         });
         setContentView(web);
         web.loadUrl("https://" + HOST + "/index.html");
-        if (saved == null) Updater.check(this);
+        if (saved == null) Updater.check(this, false);
     }
 
     private WebResourceResponse asset(String path) {
+        if (path.equals("/versione.txt"))
+            return new WebResourceResponse("text/plain", "utf-8", 200, "OK", HEADERS,
+                    new ByteArrayInputStream(BuildConfig.VERSION_NAME.getBytes()));
         String type = TYPES.getOrDefault(path.substring(path.lastIndexOf('.') + 1), "application/octet-stream");
         try {
             return new WebResourceResponse(type, type.startsWith("text/") ? "utf-8" : null, 200, "OK", HEADERS,

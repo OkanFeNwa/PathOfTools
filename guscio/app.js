@@ -71,7 +71,7 @@ function readKey(event) {
   return [...mods, event.code].join('+')
 }
 
-function buildSettings() {
+function addGear() {
   const gear = document.createElement('button')
   gear.type = 'button'
   gear.id = 'overlay-gear'
@@ -80,7 +80,11 @@ function buildSettings() {
     '<circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="7"/>' +
     '<path d="M12 1v4m0 14v4M1 12h4m14 0h4M4.2 4.2 7 7m10 10 2.8 2.8M19.8 4.2 17 7M7 17l-2.8 2.8"/></svg>Impostazioni'
   document.querySelector('nav').append(gear)
+  return gear
+}
 
+function buildSettings() {
+  const gear = addGear()
   const dialog = document.createElement('dialog')
   dialog.setAttribute('aria-labelledby', 'overlay-title')
   dialog.innerHTML = `
@@ -261,6 +265,33 @@ function buildSettings() {
   checkUpdates(true)
 }
 
+// Su Android gli aggiornamenti li propone Updater.java: qui si vede la versione e si ripete il controllo
+function buildPhoneSettings() {
+  const dialog = document.createElement('dialog')
+  dialog.setAttribute('aria-labelledby', 'overlay-title')
+  dialog.innerHTML = `
+    <h2 id="overlay-title">Impostazioni</h2>
+    <h3>Temple Solver</h3>
+    <p class="overlay-row"><span>Strategia Snake</span><button type="button" class="secondary" data-solver>Apri</button></p>
+    <h3>Aggiornamenti</h3>
+    <p id="overlay-app"></p>
+    <p>Il solver e il database si aggiornano insieme all’app.</p>
+    <p><button type="button" class="secondary" data-check>Controlla aggiornamenti</button></p>
+    <form method="dialog"><button class="secondary">Chiudi</button></form>`
+  document.body.append(dialog)
+  addGear().addEventListener('click', async () => {
+    dialog.showModal()
+    dialog.querySelector('#overlay-app').textContent = 'App: ' + (await (await fetch('versione.txt')).text())
+  })
+  dialog.querySelector('[data-solver]').addEventListener('click', () => {
+    dialog.close()
+    openTool('temple')
+    frame.contentDocument.querySelector('[data-act="bannerSettings"]')?.click()
+  })
+  // MainActivity.java riconosce questo indirizzo e avvia il controllo
+  dialog.querySelector('[data-check]').addEventListener('click', () => (location.href = 'pathoftools:aggiorna'))
+}
+
 frame.addEventListener('load', () => {
   const label = frame.contentDocument.querySelector('[data-act="capture"] span')
   if (label) label.textContent = 'Paste or upload image'
@@ -272,6 +303,11 @@ document.addEventListener('paste', (event) => {
 
 // Il tasto Indietro di Android: lo gestisce lo strumento, o chiude la sua finestra aperta
 window.goBack = () => {
+  const own = document.querySelector('dialog[open]')
+  if (own) {
+    own.close()
+    return true
+  }
   const tool = document.querySelector('iframe:not([hidden])')
   if (tool.contentWindow.goBack) return tool.contentWindow.goBack()
   const dialog = tool.contentDocument.querySelector('dialog[open]')
@@ -279,8 +315,8 @@ window.goBack = () => {
   return !!dialog
 }
 
-// Tasti e aggiornamenti esistono solo su Windows
+// Senza Tauri è l'app Android: niente tasti rapidi
 if (window.__TAURI_INTERNALS__) {
   overlay.say(overlayHello)
   buildSettings()
-}
+} else buildPhoneSettings()

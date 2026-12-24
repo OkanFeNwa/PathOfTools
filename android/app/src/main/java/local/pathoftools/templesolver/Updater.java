@@ -29,21 +29,28 @@ final class Updater {
 
     private Updater() {}
 
-    /** All'avvio. Senza rete non dice nulla: l'app funziona lo stesso. */
-    static void check(Activity activity) {
+    /** All'avvio senza rete non dice nulla: l'app funziona lo stesso. Se lo chiede l'utente, l'esito si vede sempre. */
+    static void check(Activity activity, boolean asked) {
         new Thread(() -> {
             try (InputStream in = get(RELEASES + "/latest/download/versione.json")) {
                 ByteArrayOutputStream text = new ByteArrayOutputStream();
                 copy(in, text);
                 JSONObject release = new JSONObject(text.toString("UTF-8"));
                 String tag = release.getString("tag");
-                if (number(tag) <= number(BuildConfig.VERSION_NAME)) return;
+                if (number(tag) <= number(BuildConfig.VERSION_NAME)) {
+                    if (asked) say(activity, "Tutto aggiornato.");
+                    return;
+                }
                 String notes = release.optString("notes");
                 activity.runOnUiThread(() -> propose(activity, tag, notes));
             } catch (IOException | JSONException ignored) {
-                // Si riprova al prossimo avvio
+                if (asked) say(activity, "Controllo non riuscito: verifica la connessione e riprova.");
             }
         }).start();
+    }
+
+    private static void say(Activity activity, String text) {
+        activity.runOnUiThread(() -> Toast.makeText(activity.getApplicationContext(), text, Toast.LENGTH_LONG).show());
     }
 
     /** -1 se non è nella forma v1.2.3: così un tag strano non viene mai installato. */

@@ -31,6 +31,10 @@ adb uninstall $app
 adb install vecchia.apk
 adb logcat -c
 adb shell am start -W -n $app/.MainActivity
+# La proposta dell'avvio si può rimandare e richiamare dalle impostazioni
+tocca "Non ora" 11-avvio
+tocca Impostazioni 11-barra
+tocca "Controlla aggiornamenti" 11-impostazioni
 tocca Installa 11-proposta
 # Il percorso di chi aggiorna per la prima volta: consenso nelle impostazioni, ritorno e conferma
 tocca Settings 12-consenso
