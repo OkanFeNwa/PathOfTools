@@ -60,7 +60,7 @@ assert.equal(await run(`solver().querySelector('#modal').open`), false)
 
 // Il database si apre, trova un unico e Indietro chiude solo la scheda
 await run(`document.querySelector('[data-tool=poe2db]').click(); const db = () => document.querySelector('#poe2db').contentDocument;
-  for (let i = 0; i < 100 && !db()?.querySelector('.items button'); i++) await new Promise(r => setTimeout(r, 200)); 1`)
+  for (let i = 0; i < 100 && !db()?.querySelector('.tiles a'); i++) await new Promise(r => setTimeout(r, 200)); 1`)
 await wait(2500)
 shot('6-database')
 await run(`db().querySelector('#search').value = "death's harp"; db().querySelector('#search').dispatchEvent(new Event('input'));
@@ -72,6 +72,25 @@ assert.ok(await run(`db().querySelector('#item img').naturalWidth`))
 adb('shell input keyevent BACK')
 await wait(1500)
 assert.equal(await run(`db().querySelector('#item').open`), false)
+
+// Una gemma con i suoi livelli e l'albero delle passive; Indietro torna alla pagina di prima
+const open = async (hash, name) => {
+  await run(`document.querySelector('#poe2db').contentWindow.location.hash = '${hash}'; 1`)
+  await wait(3500)
+  shot(name)
+}
+await open('skill-gems', '8-gemme')
+await run(`[...db().querySelectorAll('.items button')].find(x => /^Fireball/.test(x.innerText)).click(); 1`)
+await wait(1500)
+shot('9-gemma')
+assert.match(await run(`db().querySelector('#item').innerText`), /266 to 399/)
+adb('shell input keyevent BACK')
+await wait(1000)
+await open('passive-tree', '10-albero')
+assert.match(await run(`db().querySelector('#count').textContent`), /^\d{4} passive/)
+adb('shell input keyevent BACK')
+await wait(2000)
+assert.equal(await run(`db().querySelector('h1').textContent`), 'Skill Gems')
 await run(`document.querySelector('[data-tool=temple]').click(); 1`)
 
 // I collegamenti si aprono fuori dall'app, che resta al suo posto

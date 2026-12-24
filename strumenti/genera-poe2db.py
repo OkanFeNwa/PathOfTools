@@ -1,4 +1,4 @@
-"""Rigenera guscio/poe2db/dati.json e le icone. Serve Pillow: python strumenti/genera-poe2db.py
+"""Rigenera i dati e le icone di guscio/poe2db/. Serve Pillow: python strumenti/genera-poe2db.py (Python 3.14 o successivo)
 
 RePoE: oggetti, gemme, modificatori e icone. Path of Building: testo degli unici.
 Sito di scambio ufficiale: quali oggetti esistono davvero (nei file del gioco ci sono molti avanzi).
@@ -9,6 +9,8 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 from PIL import Image
+
+import sezioni
 
 OUT = Path(__file__).parent.parent / "guscio/poe2db"
 REPOE = "https://repoe-fork.github.io/poe2/"
@@ -24,11 +26,11 @@ PLURAL = {
     "Crest Shields": "CrestShield", "Tower Shields": "TowerShield", "Helmets": "Helmet", "Body Armours": "Body Armour",
     "Gloves": "Gloves", "Boots": "Boots", "Amulets": "Amulet", "Rings": "Ring", "Belts": "Belt", "Jewels": "Jewel",
     "Life Flasks": "LifeFlask", "Mana Flasks": "ManaFlask", "Charms": "UtilityFlask",
+    "Waystones": "Map", "Tablet": "TowerAugmentation", "Relics": "Relic",
 }
 CLASSES = {item_class: plural for plural, item_class in PLURAL.items()} | {
     "Active Skill Gem": "Skill Gems", "Meta Skill Gem": "Skill Gems", "Support Skill Gem": "Support Gems",
-    "StackableCurrency": "Currency", "SoulCore": "Augments", "Omen": "Omens", "Map": "Waystones & Tablets",
-    "TowerAugmentation": "Waystones & Tablets", "Relic": "Relics",
+    "StackableCurrency": "Currency", "SoulCore": "Augments", "Omen": "Omens",
 }
 OTHER = "Other"
 ATTRIBUTES = {
@@ -48,7 +50,7 @@ def repoe(name):
 def clean(text):
     """[Tag|testo] diventa testo, [testo] resta testo."""
     text = re.sub(r"\[(?:[^\[\]|]*\|)?([^\[\]|]*)\]", r"\1", text or "")
-    return text.replace("\r", "").strip()
+    return re.sub(r"^DNT\s+", "", text.replace("\r", "").strip())
 
 
 def lines(text):
@@ -144,11 +146,12 @@ def tier_title(text):
 
 
 def main():
-    base_items, mods, by_base, uniques, gems, skills, augments = ThreadPoolExecutor().map(
-        repoe, ["base_items", "mods", "mods_by_base", "uniques", "skill_gems", "skills", "augments"]
+    base_items, mods, by_base, uniques, gems, skills, augments, keywords, world, tags_of_gems, characters, ascendancies, atlas = ThreadPoolExecutor().map(
+        repoe, ["base_items", "mods", "mods_by_base", "uniques", "skill_gems", "skills", "augments", "keywords", "world_areas", "gem_tags",
+                "characters", "ascendancies", "passive_skill_trees/Atlas"]
     )
-    trade = {e.get("type") or e.get("text") for kind in ("items", "static")
-             for c in json.loads(get(f"https://www.pathofexile.com/api/trade2/data/{kind}"))["result"] for e in c["entries"]}
+    market = {kind: json.loads(get(f"https://www.pathofexile.com/api/trade2/data/{kind}"))["result"] for kind in ("items", "static")}
+    trade = {e.get("type") or e.get("text") for groups_ in market.values() for c in groups_ for e in c["entries"]}
     version = re.search(r"version ([\d.]+)", get(REPOE + "Art/").decode()).group(1)
 
     # Gruppi di modificatori, condivisi tra gli equipaggiamenti che li hanno identici
@@ -244,8 +247,17 @@ def main():
         by_name.setdefault(b["name"], b)
     with tempfile.TemporaryDirectory() as folder:
         subprocess.run(["git", "clone", "-q", "--depth", "1", "--filter=blob:none", "--sparse", POB, folder], check=True)
-        subprocess.run(["git", "-C", folder, "sparse-checkout", "set", "src/Data/Uniques"], check=True)
+        git = lambda *args: subprocess.run(["git", "-C", folder, *args], check=True, capture_output=True, text=True).stdout
+        # Le cartelle sono versioni: 0_5, 1_0, … L'ultima è quella del gioco attuale
+        versions = re.findall(r"src/TreeData/(\d+_\d+)$", git("ls-tree", "--name-only", "HEAD", "src/TreeData/"), re.M)
+        newest = "src/TreeData/" + max(versions, key=lambda v: [int(n) for n in v.split("_")])
+        git("sparse-checkout", "set", "--no-cone", "/src/Data/Uniques/", "/src/Data/WorldAreas.lua", "/src/Data/LiquidEmotions.lua",
+            f"/{newest}/tree.json", f"/{newest}/skills_*.zst")
         sources = [f.read_text("utf8") for f in sorted(Path(folder, "src/Data/Uniques").glob("*.lua"))]
+        read = lambda name: Path(folder, "src", name).read_text("utf8")
+        area_lua, emotion_lua = read("Data/WorldAreas.lua"), read("Data/LiquidEmotions.lua")
+        tree = json.loads(Path(folder, newest, "tree.json").read_text("utf8"))
+        passives = sezioni.passive_tree(tree, Path(folder, newest), characters, ascendancies, clean, OUT / "albero.webp")
     done = set()
     for text in (t for s in sources for t in re.findall(r"\[\[\n(.*?)\]\]", s, re.S)):
         name, item = unique(text, all_names)
@@ -263,6 +275,26 @@ def main():
         u = art_by_name[name]
         add(n=name, c=CLASSES.get(u["item_class"], OTHER), r="unique", art=u["visual_identity"]["dds_file"])
     items.sort(key=lambda x: (x["r"] != "unique", x["n"]))
+
+    quest = {}
+    for i, base in base_items.items():
+        if found := re.search(r"/Gallows/(Act\d|Endgame)/", i):
+            art = (base["visual_identity"] or {}).get("dds_file")
+            if base["item_class"] == "QuestItem" and base["name"] and "DNT" not in base["name"] and art:
+                n = icons.setdefault(art.removesuffix(".dds"), hashlib.sha1(art.encode()).hexdigest()[:10])
+                quest.setdefault(found[1], {})[base["name"]] = [n, clean(base["properties"].get("description"))]
+    names = {x["n"] for x in items}
+    sections = {
+        "gemme": sezioni.gem_details(gems, skills, tags_of_gems, names),
+        "keyword": {i: [clean(k["term"]), sezioni.tagged(k["definition"])] for i, k in keywords.items()
+                    if k["term"] and k["definition"] and "DNT" not in k["term"] + k["definition"]},
+        "albero": passives,
+        "atlante": sezioni.atlas_tree(atlas, tree["constants"]["orbitAnglesByOrbit"]),
+        "mondo": sezioni.areas(area_lua, world) | {
+            "quest": quest, "desecrated": sezioni.desecrated(mods, clean), "emozioni": sezioni.emotions(emotion_lua, mods, clean),
+            "crafting": {c["label"]: found for c in market["static"] if c.get("label") and (found := [e["text"] for e in c["entries"] if e["text"] in names])},
+        },
+    }
 
     folder = OUT / "icone"
     folder.mkdir(parents=True, exist_ok=True)
@@ -288,15 +320,18 @@ def main():
         if item.get("i") in lost:
             del item["i"]
     data = {"versione": version, "oggetti": items, "equip": pools, "gruppi": groups}
-    (OUT / "dati.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), "utf8", newline="\n")
+    for name, content in {"dati": data, **sections}.items():
+        text = json.dumps(content, ensure_ascii=False, separators=(",", ":"))
+        assert "DNT" not in text and "{variant" not in text and "{tags" not in text, (name, re.search("DNT.{40}", text))
+        (OUT / f"{name}.json").write_text(text, "utf8", newline="\n")
 
     # Se una fonte cambia formato, meglio fermarsi che pubblicare un database mezzo vuoto
     count = lambda test: sum(bool(test(x)) for x in items)
     print(version, len(items), "oggetti,", len(pools), "equip,", len(groups), "gruppi,", len(icons), "icone, mancanti", missing[:5])
     assert count(lambda x: x["r"] == "unique" and x.get("m")) > 400 and count(lambda x: "k" in x) > 1200
     assert len(pools) > 40 and all(p["prefix"] or p["suffix"] for p in pools) and len(missing) < 50
-    text = json.dumps(data, ensure_ascii=False)
-    assert "[DNT" not in text and "{variant" not in text and "{tags" not in text
+    size = {"gemme": 1000, "keyword": 800, "albero": 4, "atlante": 2, "mondo": 7}
+    assert all(len(sections[name]) >= n for name, n in size.items()) and all(sections["mondo"].values())
 
 
 if __name__ == "__main__":

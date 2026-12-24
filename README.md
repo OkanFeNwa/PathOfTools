@@ -4,7 +4,7 @@ Un'app sola per gli strumenti di Path of Exile, per Windows e Android.
 
 - **Temple Solver**: il Vaal Temple di PoE2. Usa [a-temple-solver](https://github.com/HonorCodes/a-temple-solver)
   di HonorCodes (licenza MPL-2.0; le icone del gioco non ne fanno parte) con sopra le nostre correzioni.
-- **PoE2DB**: oggetti del gioco e modificatori possibili di ogni equipaggiamento, consultabili senza Internet.
+- **PoE2DB**: le sezioni di PoE2DB (oggetti, gemme, modificatori, keyword, crafting, quest, ascendancy, alberi, atti, mappe), senza Internet.
   I dati vengono da [RePoE](https://repoe-fork.github.io/poe2/) e
   [Path of Building](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2), non dal sito PoE2DB.
 
@@ -42,7 +42,7 @@ L'app funziona senza Internet. Per aggiornarla installa il nuovo APK sopra il ve
 | Aggiornamento del solver e dell'app | `src-tauri/src/solver.rs`, `src-tauri/src/app_update.rs` |
 | App Android | `android/` |
 | Pagine del database | `guscio/poe2db/` |
-| Dati del database | `strumenti/genera-poe2db.py` |
+| Dati del database | `strumenti/genera-poe2db.py`, `strumenti/sezioni.py` |
 | Correzioni al solver | `correzioni.patch` |
 
 La pagina dell'app è `guscio/index.html`; il solver sta in un iframe sotto `temple/`.

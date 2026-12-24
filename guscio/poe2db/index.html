@@ -6,37 +6,28 @@
     <title>PoE2DB</title>
     <link rel="stylesheet" href="style.css" />
     <script defer src="app.js"></script>
+    <script defer src="sezioni.js"></script>
+    <script defer src="albero.js"></script>
   </head>
   <body>
     <header>
-      <div class="views" role="group" aria-label="Sezione">
-        <button type="button" data-view="items" aria-pressed="true">Oggetti</button>
-        <button type="button" data-view="mods" aria-pressed="false">Modificatori</button>
-      </div>
+      <nav id="menu" aria-label="Sezioni"><a class="home" href="#">PoE2DB</a></nav>
       <input id="search" type="search" aria-label="Cerca" autocomplete="off" />
-      <div class="filters" data-for="items">
-        <select id="category" class="grouped" aria-label="Categoria"></select>
-        <select id="uniques" aria-label="Unici">
-          <option value="">Mostra unici</option>
-          <option value="only">Solo unici</option>
-          <option value="hide">Nascondi unici</option>
-        </select>
-      </div>
-      <div class="filters" data-for="mods" hidden>
-        <select id="equip" class="grouped" aria-label="Equipaggiamento"></select>
-        <select id="kind" aria-label="Tipo"></select>
-      </div>
+      <div id="filters"></div>
     </header>
     <main>
+      <div id="title"></div>
+      <nav id="tabs" aria-label="Schede"></nav>
       <p id="count" role="status">Carico il database…</p>
       <div id="results"></div>
       <button type="button" id="more" hidden>Mostra altri</button>
     </main>
     <footer>
       <p id="version"></p>
-      <p>Dati e immagini di Grinding Gear Games, raccolti da RePoE e Path of Building. Per il resto c’è
-        <a href="https://poe2db.tw/us/" target="_blank" rel="noopener noreferrer">PoE2DB</a>.</p>
+      <p>Dati e immagini di Grinding Gear Games, raccolti da RePoE e Path of Building. Struttura ispirata a
+        <a href="https://poe2db.tw/us/" target="_blank" rel="noopener noreferrer">PoE2DB</a>, che non è collegato a quest’app.</p>
     </footer>
     <dialog id="item" aria-labelledby="item-name"></dialog>
+    <dialog id="word" aria-labelledby="word-name"></dialog>
   </body>
 </html>

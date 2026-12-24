@@ -270,9 +270,10 @@ document.addEventListener('paste', (event) => {
   if (!frame.hidden) overlay.paste(event.clipboardData)
 })
 
-// Il tasto Indietro di Android: chiude la finestra aperta nello strumento, se c'è
+// Il tasto Indietro di Android: lo gestisce lo strumento, o chiude la sua finestra aperta
 window.goBack = () => {
   const tool = document.querySelector('iframe:not([hidden])')
+  if (tool.contentWindow.goBack) return tool.contentWindow.goBack()
   const dialog = tool.contentDocument.querySelector('dialog[open]')
   dialog?.close()
   return !!dialog
