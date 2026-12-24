@@ -34,9 +34,17 @@ adb logcat -c
 adb shell am start -W -n $app/.MainActivity
 tocca Installa 11-proposta
 tocca Update 12-conferma
-# L'APK di prova ha un'altra firma: Android deve rifiutare lo scambio
-sleep 15
+for _ in $(seq 30); do
+  sleep 2
+  adb shell dumpsys package $app | grep versionName= > versione.txt
+  grep -q 0.0.1 versione.txt || break
+done
 adb exec-out screencap -p > 13-esito.png
-adb logcat -d | grep -i "INSTALL_FAILED_UPDATE_INCOMPATIBLE\|signatures do not match"
-adb shell dumpsys package $app | grep versionName=0.0.1
+adb logcat -d | grep -i "PackageInstaller\|INSTALL_FAILED" | tail -5 || true
+ultima=$(curl -fsSL https://github.com/OkanFeNwa/PathOfTools/releases/latest/download/versione.json | jq -r .tag)
+grep "versionName=${ultima#v}" versione.txt
+# La nuova versione parte con la stessa firma e gli stessi dati
+adb shell am start -W -n $app/.MainActivity
+sleep 8
+adb exec-out screencap -p > 14-aggiornata.png
 echo "Aggiornamento a posto"
