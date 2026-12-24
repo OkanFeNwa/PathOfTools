@@ -29,12 +29,18 @@ static GIT: Mutex<()> = Mutex::new(());
 /// Mostrato al posto del solver finché non è pronto.
 static STATUS: Mutex<String> = Mutex::new(String::new());
 
+/// Il file del solver richiesto, solo se resta nella sua cartella.
+/// Si controlla dopo aver tolto il prefisso: "temple/C:/x" sembra relativo, "C:/x" no.
+fn solver_file(path: &str) -> Option<&str> {
+    let file = path.strip_prefix("temple/")?;
+    Path::new(file).components().all(|c| matches!(c, Component::Normal(_))).then_some(file)
+}
+
 pub fn serve(request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     let path = match request.uri().path().trim_start_matches('/') {
         "" => "index.html",
         path => path,
     };
-    let inside = Path::new(path).components().all(|c| matches!(c, Component::Normal(_)));
     let mime = match Path::new(path).extension().and_then(|e| e.to_str()) {
         Some("html") => "text/html",
         Some("mjs" | "js") => "text/javascript",
@@ -56,8 +62,7 @@ pub fn serve(request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     if let Some(text) = shell {
         return response.body(text.into()).expect("intestazioni costanti");
     }
-    let file = path.strip_prefix("temple/").filter(|_| inside).map(|p| crate::folder().join("solver").join(p));
-    match file.and_then(|f| fs::read(f).ok()) {
+    match solver_file(path).and_then(|p| fs::read(crate::folder().join("solver").join(p)).ok()) {
         Some(body) => response.body(body),
         _ if path == "temple/index.html" => response.body(
             format!(
@@ -212,4 +217,17 @@ pub fn update_install(drop_fixes: bool) -> Result<bool, String> {
     let _guard = GIT.lock().unwrap();
     let upstream = git(&["rev-parse", "@{upstream}"])?;
     install(&upstream, !drop_fixes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::solver_file;
+
+    #[test]
+    fn only_files_inside_the_solver_are_served() {
+        assert_eq!(solver_file("temple/assets/a.webp"), Some("assets/a.webp"));
+        for path in ["hotkeys.json", "temple/../hotkeys.json", "temple/C:/x", "temple/C:x", "temple//x", r"temple/\\pc\x"] {
+            assert_eq!(solver_file(path), None, "{path}");
+        }
+    }
 }
