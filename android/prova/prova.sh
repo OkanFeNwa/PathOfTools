@@ -3,6 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 app=local.pathoftools.templesolver
+# Gli avvisi di sistema dell'emulatore coprono l'app e prendono il tasto Indietro
+adb shell settings put global hide_error_dialogs 1
 adb install -r ../app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -W -n $app/.MainActivity
 sleep 12
