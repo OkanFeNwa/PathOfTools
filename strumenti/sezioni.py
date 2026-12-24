@@ -238,3 +238,97 @@ def emotions(lua, mods, clean):
                     rows.append([jewel, {"Prefix": "Prefisso", "Suffix": "Suffisso"}[kind], clean(mods[mod].get("text"))])
         out[name] = rows
     return out
+
+
+MARTIAL = {"Bow", "Crossbow", "Spear", "Warstaff", "One Hand Mace", "Two Hand Mace", "One Hand Sword", "Two Hand Sword", "One Hand Axe",
+           "Two Hand Axe", "Dagger", "Claw", "Flail", "TrapTool", "Talisman"}
+CASTER = {"Wand", "Staff", "Sceptre"}
+PARRYING, OTHER_SHIELDS = {"Buckler", "Targe"}, {"CrestShield", "TowerShield"}
+ARMOUR = {"Helmet", "Body Armour", "Gloves", "Boots", "Focus"} | PARRYING | OTHER_SHIELDS
+# A quali classi si applicano le categorie di augments.json; le altre categorie hanno il nome della classe
+SOCKETS = {
+    "All": MARTIAL | CASTER | ARMOUR, "Armour": ARMOUR, "Martial Weapon": MARTIAL, "Caster Weapon": CASTER,
+    "Martial Or Caster Weapon": MARTIAL | CASTER, "Martial Weapon Wand or Staff": MARTIAL | {"Wand", "Staff"}, "Wand or Staff": {"Wand", "Staff"},
+    "Shield": PARRYING | OTHER_SHIELDS, "Buckler or Targe": PARRYING, "Non-parrying Shields": OTHER_SHIELDS,
+    "Crossbow Bow or Spear": {"Crossbow", "Bow", "Spear"}, "Maces or Talisman": {"One Hand Mace", "Two Hand Mace", "Talisman"},
+    "One Hand Mace or Quarterstaff": {"One Hand Mace", "Warstaff"}, "Quarterstaff": {"Warstaff"}, "Quarterstaff or Spear": {"Warstaff", "Spear"},
+    "Sword": {"One Hand Sword", "Two Hand Sword"}, "Trap": {"TrapTool"},
+}
+# Rune che sbloccano modificatori propri: il nome, il tag dei modificatori e dove si incastona
+INFLUENCES = [
+    ("Uhtred's Sidereus", "chronomancy", {"Boots"}), ("Kolr's Hunt", "marksman", {"Gloves"}), ("Katla's Gloom", "decay", {"Gloves"}),
+    ("Medved's Tending", "soul", {"Body Armour"}), ("Thrud's Might", "destruction", MARTIAL | CASTER), ("Vorana's Carnage", "berserking", {"Helmet"}),
+]
+JEWELLERY = {"Ring", "Amulet", "Belt"}
+GEAR = MARTIAL | CASTER | ARMOUR | JEWELLERY | {"Quiver", "Jewel"}
+
+
+def can_roll(mod, tags):
+    """Vale il primo tag di spawn_weights presente sull'oggetto."""
+    return next((w["weight"] for w in mod["spawn_weights"] if w["tag"] in tags), 0) > 0
+
+
+def modifiers(item_class, names, tags, entry, mods, essences, emotion_lua, augments, base_items):
+    """Le sezioni della pagina dei modificatori, nell'ordine di PoE2DB: (titolo, tipo, righe), con righe (livello, nome, testo, tag)."""
+    tags = set(tags)
+    special = {i: m for i, m in mods.items() if m.get("text") and m["spawn_weights"]} if item_class in GEAR else {}
+    rolls = lambda test, extra=(): [i for i, m in special.items() if test(i, m) and can_roll(m, tags | set(extra))]
+    has = lambda m, tag: any(w["tag"] == tag and w["weight"] for w in m["spawn_weights"])
+    affix = lambda m: m["generation_type"] in ("prefix", "suffix")
+    found = [("Base", [i for kind in ("prefix", "suffix") for ids in entry["mods"].get(kind, {}).values() for i in ids], None),
+             ("Bloodmarks", rolls(lambda i, m: m["domain"] == "conquerors" and affix(m)), None)]
+    if item_class in JEWELLERY:
+        found.append(("Otherworldly", rolls(lambda i, m: m["domain"] == "desecrated" and has(m, "breach_desecration"), ["breach_desecration"]), None))
+    if item_class in ("Ring", "Belt"):
+        for kind in ("minion", "caster"):
+            tag = "genesis_tree_" + kind
+            found.append(("The Genesis Tree: " + kind.capitalize(), rolls(lambda i, m: m["domain"] == "item" and affix(m) and has(m, tag), [tag]), None))
+    for name, tag, classes in INFLUENCES:
+        if item_class in classes:
+            found.append((name, rolls(lambda i, m: m["domain"] == "item" and affix(m) and has(m, tag), [tag]), None))
+    if item_class == "Jewel":
+        liquid = [(mod, name) for name, body in re.findall(r'name = "([^"]+)", radiusJewel = false.*?mods = \{(.*)\}, \},\n', emotion_lua)
+                  for jewel, kinds in re.findall(r'\["([^"]+)"\] = \{((?:\["(?:Prefix|Suffix)"\] = "\w+", )*)\}', body) if jewel in names
+                  for mod in re.findall(r'= "(\w+)"', kinds) if mod in mods]
+        found.append(("Liquid Emotions", [i for i, _ in liquid], liquid))
+    found.append(("Desecrated Modifiers", rolls(lambda i, m: m["domain"] == "desecrated" and affix(m) and not has(m, "breach_desecration"))
+                  if special else [], None))
+    out = []
+    for title, ids, sources in found:
+        named = sources or [(i, mods[i]["name"]) for i in ids]
+        for kind in ("prefix", "suffix"):
+            out.append((title, kind, [row(mods[i], name) for i, name in named if i in mods and mods[i]["generation_type"] == kind and mods[i].get("text")]))
+    for title, perfect in (("Essence", False), ("Perfect Essence / Alloy", True)):
+        rows = {"prefix": [], "suffix": []}
+        for e in essences.values():
+            for x in e["mods"] if (e["tier"] > 0 or e["is_perfect"]) == perfect else []:
+                if item_class not in x["item_classes"]:
+                    continue
+                # Quando il gioco sceglie tra più modificatori ne mostra uno riassuntivo, che non dice se è prefisso o suffisso
+                choices = [mods[o["mod"]] for o in x["outcomes"] if o["mod"] in mods]
+                mod = mods.get(x["mod"] or x["display_mod"]) or choices[0]
+                text = x["text"] or mod["text"]
+                for kind in {m["generation_type"] for m in choices or [mod]} & rows.keys():
+                    rows[kind].append((mod["required_level"] if not choices else choices[0]["required_level"], e["name"], text, (choices or [mod])[0]["implicit_tags"]))
+        out += [(title, kind, found_rows) for kind, found_rows in rows.items()]
+    sockets, bonded = {}, []
+    for i, augment in augments.items():
+        kind = {"Rune": "Rune", "SoulCore": "Soul Core", "Idol": "Idol", "AbyssalEye": "Abyssal Eye", "CongealedMist": "Congealed Mist"}[augment["type_id"]]
+        if kind == "Rune" and not re.search(r"/Rune(?!Special|WardSpecial|Warping|Olroths|OfThe|Convert)\w+$", i):
+            kind = "Unique Rune"
+        for category, c in augment["categories"].items():
+            if item_class in SOCKETS.get(category, {category}) and i in base_items:
+                level, name = augment.get("required_level") or 1, base_items[i]["name"]
+                sockets.setdefault(kind, []).append((level, name, "\n".join(c.get("stat_text") or []), ()))
+                bonded.append((level, name, "\n".join(c.get("bonded_stat_text") or []), ()))
+    out += [(kind, "", sockets.get(kind, [])) for kind in ("Rune", "Unique Rune", "Soul Core", "Idol", "Abyssal Eye", "Congealed Mist")]
+    out += [("Bonded Modifiers", "", bonded),
+            ("Corrupted", "", [row(mods[i], "") for ids in entry["mods"].get("corrupted", {}).values() for i in ids if mods[i].get("text")]),
+            ("Yaomac's Orb of Sacrifice", "", [row(mods[i], "") for i in rolls(
+                lambda i, m: i.startswith("CorruptionUpgrade") and ("Jewel" in i) == (item_class == "Jewel"))])]
+    out = [(title, kind, [line for line in rows if line[2]]) for title, kind, rows in out]
+    return [section for section in out if section[2]]
+
+
+def row(mod, name):
+    return mod["required_level"], name, mod["text"], mod["implicit_tags"]

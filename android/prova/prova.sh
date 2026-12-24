@@ -35,9 +35,16 @@ tocca Installa 11-proposta
 # Il percorso di chi aggiorna per la prima volta: consenso nelle impostazioni, ritorno e conferma
 tocca Settings 12-consenso
 tocca "Allow from this source" 12-interruttore
-sleep 2
-adb shell input keyevent BACK
-tocca Update 12-conferma
+# Il primo Indietro può andare perso: si ripete solo finché davanti ci sono le Impostazioni
+for _ in $(seq 10); do
+  sleep 2
+  davanti=$(adb shell dumpsys window | grep mCurrentFocus | tr -d '\r')
+  echo "Davanti: $davanti"
+  [[ $davanti == *com.android.settings* ]] || break
+  adb shell input keyevent BACK
+done
+# Se Android ha già aggiornato senza conferma decide il controllo della versione qui sotto
+tocca Update 12-conferma || true
 for _ in $(seq 30); do
   sleep 2
   adb shell dumpsys package $app | grep versionName= > versione.txt

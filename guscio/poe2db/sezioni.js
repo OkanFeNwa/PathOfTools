@@ -364,6 +364,7 @@ const CREDITS = [
   ['A Temple Solver', 'Il Temple Solver è di HonorCodes, con licenza MPL-2.0. Qui ha sopra le nostre correzioni, pubblicate con la stessa licenza.', 'https://github.com/HonorCodes/a-temple-solver'],
   ['RePoE', 'Oggetti, gemme, modificatori, keyword, aree, ascendancy, atlante e quasi tutte le icone. Licenza MIT.', 'https://github.com/repoe-fork/repoe-fork'],
   ['Path of Building', 'Unici, albero delle passive con le sue icone, mappe e Liquid Emotions. Licenza MIT.', 'https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2'],
+  ['poe2-data', 'A quali equipaggiamenti si applicano Essence e Alloy: dati di gioco estratti da JASYTIONLINE.', 'https://github.com/JASYTIONLINE/poe2-data-1.0.0.5.3'],
   ['Sito di scambio ufficiale', 'L’elenco degli oggetti che esistono davvero nel gioco.', 'https://www.pathofexile.com/trade2'],
   ['PoE2DB', 'La struttura delle sezioni è ispirata al sito, che non è collegato a quest’app. I dati non vengono da lì.', 'https://poe2db.tw/us/'],
   ['Tauri', 'La finestra su Windows. Licenze MIT e Apache-2.0.', 'https://tauri.app/'],

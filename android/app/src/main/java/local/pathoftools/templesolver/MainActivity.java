@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
             "https://github.com/OkanFeNwa/PathOfTools",
             "https://github.com/repoe-fork/repoe-fork",
             "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2",
+            "https://github.com/JASYTIONLINE/poe2-data-1.0.0.5.3",
             "https://www.pathofexile.com/trade2",
             "https://tauri.app/");
 

@@ -33,6 +33,11 @@ CLASSES = {item_class: plural for plural, item_class in PLURAL.items()} | {
     "StackableCurrency": "Currency", "SoulCore": "Augments", "Omen": "Omens",
 }
 OTHER = "Other"
+# Essence e Alloy per tipo di equipaggiamento, dai file del gioco: RePoE non le pubblica
+ESSENCES = "https://raw.githubusercontent.com/JASYTIONLINE/poe2-data-1.0.0.5.3/HEAD/essences.json"
+TAG_ORDER = ("damage physical elemental fire cold lightning chaos attack caster life mana defences armour evasion energy_shield runic_ward block "
+             "resistance attribute speed critical ailment bleed poison minion gem aura curse amanamu_mod kurgal_mod ulaman_mod").split()
+TAGS = set(TAG_ORDER)
 ATTRIBUTES = {
     "str": "Forza", "dex": "Destrezza", "int": "Intelligenza", "str_dex": "Forza e Destrezza",
     "str_int": "Forza e Intelligenza", "dex_int": "Destrezza e Intelligenza", "str_dex_int": "Tutti gli attributi",
@@ -50,7 +55,7 @@ def repoe(name):
 def clean(text):
     """[Tag|testo] diventa testo, [testo] resta testo."""
     text = re.sub(r"\[(?:[^\[\]|]*\|)?([^\[\]|]*)\]", r"\1", text or "")
-    return re.sub(r"^DNT\s+", "", text.replace("\r", "").strip())
+    return re.sub(r"^DNT\s+", "", text.replace("\r", "").replace("Legacy of Legacy of <Utility Flask>", "Legacy of a random Utility Flask").strip())
 
 
 def lines(text):
@@ -73,8 +78,8 @@ def properties(p):
     if p.get("attack_time"):
         out.append(["Attacchi al secondo", f"{1000 / p['attack_time']:.2f}"])
     for key, label, unit in [
-        ("armour", "Armatura", ""), ("evasion", "Evasione", ""), ("energy_shield", "Scudo energetico", ""),
-        ("ward", "Protezione runica", ""), ("block", "Blocco", "%"),
+        ("armour", "Armour", ""), ("evasion", "Evasion", ""), ("energy_shield", "Energy Shield", ""),
+        ("ward", "Runic Ward", ""), ("block", "Blocco", "%"),
         ("life_per_use", "Vita recuperata", ""), ("mana_per_use", "Mana recuperato", ""),
         ("charges_max", "Cariche massime", ""), ("charges_per_use", "Cariche per uso", ""), ("stack_size", "Pila massima", ""),
     ]:
@@ -152,30 +157,40 @@ def main():
     )
     market = {kind: json.loads(get(f"https://www.pathofexile.com/api/trade2/data/{kind}"))["result"] for kind in ("items", "static")}
     trade = {e.get("type") or e.get("text") for groups_ in market.values() for c in groups_ for e in c["entries"]}
+    # Il sito di scambio usa ancora i nomi vecchi di alcune rune
+    trade |= {base_items[i]["name"] for i in augments if i in base_items}
     version = re.search(r"version ([\d.]+)", get(REPOE + "Art/").decode()).group(1)
+
+    with tempfile.TemporaryDirectory() as folder:
+        subprocess.run(["git", "clone", "-q", "--depth", "1", "--filter=blob:none", "--sparse", POB, folder], check=True)
+        git = lambda *args: subprocess.run(["git", "-C", folder, *args], check=True, capture_output=True, text=True).stdout
+        # Le cartelle sono versioni: 0_5, 1_0, … L'ultima è quella del gioco attuale
+        versions = re.findall(r"src/TreeData/(\d+_\d+)$", git("ls-tree", "--name-only", "HEAD", "src/TreeData/"), re.M)
+        newest = "src/TreeData/" + max(versions, key=lambda v: [int(n) for n in v.split("_")])
+        git("sparse-checkout", "set", "--no-cone", "/src/Data/Uniques/", "/src/Data/WorldAreas.lua", "/src/Data/LiquidEmotions.lua",
+            f"/{newest}/tree.json", f"/{newest}/skills_*.zst")
+        sources = [f.read_text("utf8") for f in sorted(Path(folder, "src/Data/Uniques").glob("*.lua"))]
+        read = lambda name: Path(folder, "src", name).read_text("utf8")
+        area_lua, emotion_lua = read("Data/WorldAreas.lua"), read("Data/LiquidEmotions.lua")
+        tree = json.loads(Path(folder, newest, "tree.json").read_text("utf8"))
+        passives = sezioni.passive_tree(tree, Path(folder, newest), characters, ascendancies, clean, OUT / "albero.webp")
+    essences = json.loads(get(ESSENCES))
 
     # Gruppi di modificatori, condivisi tra gli equipaggiamenti che li hanno identici
     groups, group_ids, pools, pool_ids, pool_of = [], {}, [], {}, {}
 
-    def group(ids):
-        tiers = sorted((mods[i]["required_level"], mods[i]["name"], clean(mods[i]["text"])) for i in ids if mods[i].get("text"))
+    def group(rows):
         found = {}
-        for level, name, text in tiers:
-            found.setdefault(tier_title(text), []).append([level, name, text])
-        for title, rows in found.items():
-            key = json.dumps([title, rows])
+        for level, name, text, tags in sorted((level, name, clean(text), sorted(set(tags) & TAGS, key=TAG_ORDER.index)) for level, name, text, tags in rows):
+            tiers = found.setdefault(tier_title(text), (tags, []))[1]
+            if [level, name, text] not in tiers:
+                tiers.append([level, name, text])
+        for title, (tags, tiers) in found.items():
+            key = json.dumps([title, tags, tiers])
             if key not in group_ids:
                 group_ids[key] = len(groups)
-                groups.append({"t": title, "r": rows[::-1]})
+                groups.append({"r": tiers[::-1]} | ({"g": " ".join(tags)} if tags else {}))
             yield group_ids[key]
-
-    desecrated = {}
-    for i, mod in mods.items():
-        if mod["domain"] == "desecrated":
-            desecrated.setdefault((mod["generation_type"], mod["type"]), []).append(i)
-
-    def can_roll(mod, tags):
-        return next((w["weight"] for w in mods[mod]["spawn_weights"] if w["tag"] in tags), 0) > 0
 
     for plural, item_class in PLURAL.items():
         for tag_list, entry in by_base[plural].items():
@@ -183,18 +198,14 @@ def main():
             tags = tag_list.split(",")
             if not bases or "not_for_sale" in tags:
                 continue
-            sections = {}
-            for kind in ("prefix", "suffix", "corrupted"):
-                sections[kind] = [g for ids in entry["mods"].get(kind, {}).values() for g in group(ids)]
-            for kind in ("prefix", "suffix"):
-                sections["d_" + kind] = [
-                    g for (k, _), ids in desecrated.items() if k == kind for g in group([i for i in ids if can_roll(i, tags)])
-                ]
+            names = {base_items[b]["name"] for b in bases}
+            sections = [[title, kind, list(group(rows))] for title, kind, rows in sezioni.modifiers(
+                item_class, names, tags, entry, mods, essences, emotion_lua, augments, base_items)]
             key = json.dumps([item_class, sections])
             if key not in pool_ids:
                 armour = next((ATTRIBUTES[t[:-7]] for t in tags if t.endswith("_armour") and t[:-7] in ATTRIBUTES), "")
                 pool_ids[key] = len(pools)
-                pools.append({"c": CLASSES[item_class], "l": armour, "b": [], **sections})
+                pools.append({"c": CLASSES[item_class], "l": armour, "b": [], "s": sections})
             pool_of.update({b: pool_ids[key] for b in bases})
             pools[pool_ids[key]]["b"] += [base_items[b]["name"] for b in bases]
     # Più gruppi con la stessa etichetta: li si distingue con le basi a cui si applicano
@@ -245,19 +256,6 @@ def main():
     by_name = {}
     for i, b in base_items.items():
         by_name.setdefault(b["name"], b)
-    with tempfile.TemporaryDirectory() as folder:
-        subprocess.run(["git", "clone", "-q", "--depth", "1", "--filter=blob:none", "--sparse", POB, folder], check=True)
-        git = lambda *args: subprocess.run(["git", "-C", folder, *args], check=True, capture_output=True, text=True).stdout
-        # Le cartelle sono versioni: 0_5, 1_0, … L'ultima è quella del gioco attuale
-        versions = re.findall(r"src/TreeData/(\d+_\d+)$", git("ls-tree", "--name-only", "HEAD", "src/TreeData/"), re.M)
-        newest = "src/TreeData/" + max(versions, key=lambda v: [int(n) for n in v.split("_")])
-        git("sparse-checkout", "set", "--no-cone", "/src/Data/Uniques/", "/src/Data/WorldAreas.lua", "/src/Data/LiquidEmotions.lua",
-            f"/{newest}/tree.json", f"/{newest}/skills_*.zst")
-        sources = [f.read_text("utf8") for f in sorted(Path(folder, "src/Data/Uniques").glob("*.lua"))]
-        read = lambda name: Path(folder, "src", name).read_text("utf8")
-        area_lua, emotion_lua = read("Data/WorldAreas.lua"), read("Data/LiquidEmotions.lua")
-        tree = json.loads(Path(folder, newest, "tree.json").read_text("utf8"))
-        passives = sezioni.passive_tree(tree, Path(folder, newest), characters, ascendancies, clean, OUT / "albero.webp")
     done = set()
     for text in (t for s in sources for t in re.findall(r"\[\[\n(.*?)\]\]", s, re.S)):
         name, item = unique(text, all_names)
@@ -329,7 +327,7 @@ def main():
     count = lambda test: sum(bool(test(x)) for x in items)
     print(version, len(items), "oggetti,", len(pools), "equip,", len(groups), "gruppi,", len(icons), "icone, mancanti", missing[:5])
     assert count(lambda x: x["r"] == "unique" and x.get("m")) > 400 and count(lambda x: "k" in x) > 1200
-    assert len(pools) > 40 and all(p["prefix"] or p["suffix"] for p in pools) and len(missing) < 50
+    assert len(pools) > 40 and all(p["s"][0][0] == "Base" for p in pools) and len({t for p in pools for t, *_ in p["s"]}) >= 22 and len(missing) < 50
     size = {"gemme": 1000, "keyword": 800, "albero": 4, "atlante": 2, "mondo": 7}
     assert all(len(sections[name]) >= n for name, n in size.items()) and all(sections["mondo"].values())
 

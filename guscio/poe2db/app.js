@@ -1,12 +1,13 @@
 // Ossatura del database: menu, indirizzi (#sezione/argomento), schede degli oggetti ed elenco dei modificatori.
 const $ = (selector) => document.querySelector(selector)
 const PAGE = 120
-const MODS = {
-  prefix: 'Prefissi',
-  suffix: 'Suffissi',
-  d_prefix: 'Prefissi dissacrati (Desecrated)',
-  d_suffix: 'Suffissi dissacrati (Desecrated)',
-  corrupted: 'Corruzione',
+// Le statistiche per cui si ordinano e si filtrano gli oggetti: i primi tre nomi sono quelli delle proprietà in dati.json
+const STATS = {
+  armour: 'Armour', evasion: 'Evasion', shield: 'Energy Shield', level: 'Livello', str: 'Forza', dex: 'Destrezza', int: 'Intelligenza',
+}
+const NEED = {
+  str: 'Forza', dex: 'Destrezza', int: 'Intelligenza', str_dex: 'Forza / Destrezza', str_int: 'Forza / Intelligenza',
+  dex_int: 'Destrezza / Intelligenza', str_dex_int: 'Tutti e tre', none: 'Nessun attributo',
 }
 // Le categorie che non sono in elenco finiscono in "Altro"
 const GROUPS = {
@@ -107,7 +108,7 @@ function openWord(key) {
 }
 
 // Intestazione comune a tutte le pagine. "show" ridisegna i risultati a ogni ricerca o filtro
-function page({ title, parent, source, tabs = [], filters = [], placeholder = 'Cerca in questa pagina', show }) {
+function page({ title, parent, source, tabs = [], filters = [], refine = [], placeholder = 'Cerca in questa pagina', show }) {
   document.title = title + ' · PoE2DB'
   $('#title').replaceChildren(
     el('h1', {}, parent && el('a', { href: '#' + parent[0], textContent: parent[1] }), title),
@@ -121,6 +122,7 @@ function page({ title, parent, source, tabs = [], filters = [], placeholder = 'C
     }),
   )
   $('#filters').replaceChildren(...filters)
+  $('#refine').replaceChildren(...refine)
   $('#search').value = ''
   $('#search').placeholder = placeholder
   $('#more').hidden = true
@@ -140,21 +142,38 @@ const results = (className, ...nodes) => {
 }
 const section = (title, ...nodes) => el('section', {}, el('h2', { textContent: title }), ...nodes)
 
+const isGear = (item) => item.r === 'normal' || item.r === 'unique'
+const defences = (item) =>
+  isGear(item) && ['armour', 'evasion', 'shield'].filter((key) => item.v[key]).map((key) => `${STATS[key]} ${item.v[key]}`).join(' · ')
+const needs = (item) =>
+  isGear(item) &&
+  Object.entries({ level: 'Liv.', str: 'For', dex: 'Des', int: 'Int' })
+    .filter(([key]) => item.v[key])
+    .map(([key, name]) => (key === 'level' ? `${name} ${item.v[key]}` : `${item.v[key]} ${name}`))
+    .join(' · ')
+
 const itemButton = (item, note = item.b ?? item.c) =>
   el(
     'button',
     { type: 'button', onclick: () => openItem(item) },
     icon(item, 48),
-    el('span', {}, el('strong', { className: item.r, textContent: item.n }), el('small', { textContent: note })),
+    el(
+      'span',
+      {},
+      el('strong', { className: item.r, textContent: item.n }),
+      el('small', { textContent: note }),
+      defences(item) && el('small', { className: 'defences', textContent: defences(item) }),
+      needs(item) && el('small', { textContent: needs(item) }),
+    ),
   )
 const itemGrid = (items, note) => el('div', { className: 'items' }, ...items.map((item) => itemButton(item, note?.(item))))
 const tile = (href, text, note, item) =>
   el('a', { href: '#' + href }, icon(item, 40), el('span', {}, el('strong', { textContent: text }), note && el('small', { textContent: note })))
 
-function showItems(items, all) {
+function showItems(items, all, sorted) {
   const found = items.filter((item) => matches(item.search, all))
   // Chi ha le parole nel nome viene prima di chi le ha solo nelle statistiche
-  if (all.length) found.sort((a, b) => matches(b.name, all) - matches(a.name, all))
+  if (all.length && !sorted) found.sort((a, b) => matches(b.name, all) - matches(a.name, all))
   say(found.length ? `${found.length} oggetti` : 'Nessun oggetto trovato. Prova con meno parole, in inglese, o cambia filtro.')
   $('#more').hidden = found.length <= shown
   results('', itemGrid(found.slice(0, shown)))
@@ -200,31 +219,57 @@ function openItem(item) {
   $('#item').scrollTop = 0
 }
 
-function showMods(pool, all) {
+// Pulsanti di cui uno solo è attivo
+const chips = (label, entries, current, pick) =>
+  el(
+    'div',
+    { className: 'chips', role: 'group', ariaLabel: label },
+    ...entries.map(([value, text]) => {
+      const node = button(text, () => pick(value))
+      node.setAttribute('aria-pressed', value === current)
+      return node
+    }),
+  )
+
+const modRow = ({ r: tiers, g = '' }) => {
+  const count = tiers.length === 1 ? `livello ${tiers[0][0]}` : `${tiers.length} tier · livello ${tiers[0][0]}`
+  const tags = g.split(' ').filter(Boolean).map((tag) => el('i', { className: 'tag ' + tag, textContent: tag.replace('_mod', '').replace('_', ' ') }))
+  return el(
+    'details',
+    {},
+    el('summary', {}, el('b', {}, tiers[0][2], tags.length > 0 && el('small', {}, ...tags)), el('span', { textContent: count })),
+    table(['Tier', 'Livello', 'Nome', 'Valori'], tiers.map(([level, name, text], n) => ['T' + (n + 1), level, name, text])),
+  )
+}
+
+// Le sezioni di PoE2DB, una per tipo di modificatore, con prefissi e suffissi affiancati
+function showMods(pool, all, only, pick) {
+  const kinds = { prefix: 'Prefissi', suffix: 'Suffissi', '': '' }
+  const types = {}
   let total = 0
-  const sections = Object.entries(MODS).flatMap(([key, title]) => {
-    const groups = pool[key].map((id) => data.gruppi[id]).filter((group) => matches(group.search, all))
-    total += groups.length
-    if (!groups.length) return []
-    return section(
-      title,
-      ...groups.map(({ r: tiers }) => {
-        const count = tiers.length === 1 ? 'livello ' + tiers[0][0] : tiers.length + ' tier'
-        return el(
-          'details',
-          {},
-          el('summary', {}, tiers[0][2], el('span', { textContent: count })),
-          table(['Tier', 'Livello', 'Nome', 'Valori'], tiers.map(([level, name, text], n) => ['T' + (n + 1), level, name, text])),
-        )
-      }),
+  for (const [title, kind, ids] of pool.s) {
+    const groups = ids.map((id) => data.gruppi[id]).filter((group) => matches(group.search, all))
+    if (!groups.length) continue
+    const type = (types[title] ??= { count: 0, columns: [] })
+    type.count += groups.length
+    if (!only || only === title) total += groups.length
+    type.columns.push(
+      el('div', { className: kind ? '' : 'wide-type' }, kind && el('h3', { textContent: `${kinds[kind]} (${groups.length})` }), ...groups.map(modRow)),
     )
-  })
+  }
+  const entries = Object.entries(types)
+  $('#refine').replaceChildren(
+    chips('Tipo di modificatore', [['', 'Tutti'], ...entries.map(([title, { count }]) => [title, `${title} (${count})`])], only, pick),
+  )
   say(
     total
       ? `${total} modificatori. Si vede il tier migliore: tocca una riga per vederli tutti.`
       : 'Nessun modificatore trovato per questo equipaggiamento. Prova con meno parole, in inglese.',
   )
-  results('mods', ...sections)
+  results(
+    'mods',
+    ...entries.filter(([title]) => !only || only === title).map(([title, { columns }]) => section(title, el('div', { className: 'columns' }, ...columns))),
+  )
 }
 
 const table = (heads, rows) =>
@@ -290,26 +335,115 @@ ROUTES[''] = () => {
   })
 }
 
-let uniques = ''
+// Restano cambiando categoria; attributi e valori minimi invece ripartono da zero
+const view = { uniques: '', runes: '', sort: '', up: false }
+const hideSelect = (label, key, name) =>
+  select(
+    label,
+    Object.entries({ '': 'Mostra ' + name, only: 'Solo ' + name, hide: 'Nascondi ' + name }).map(([value, text]) => new Option(text, value, false, value === view[key])),
+    (value) => {
+      view[key] = value
+      refresh()
+    },
+  )
+const passes = (choice, yes) => !choice || yes === (choice === 'only')
+
+// Attributi richiesti, ordine e valori minimi e massimi. "apply" filtra e ordina, "active" dice se c'è qualcosa di scelto
+function itemRefine(mine) {
+  let need = ''
+  const limits = {}
+  const stats = Object.keys(STATS).filter((key) => mine.some((item) => isGear(item) && item.v[key]))
+  if (!stats.length) return { nodes: [], apply: (items) => items, active: () => false }
+  const byNeed = el('div')
+  const direction = button('', () => {
+    view.up = !view.up
+    refresh()
+  })
+  const sorting = select(
+    'Ordina per',
+    [new Option('Ordina per nome', ''), ...stats.map((key) => new Option('Ordina per ' + STATS[key], key, false, key === view.sort))],
+    (value) => {
+      view.sort = value
+      view.up = false
+      refresh()
+    },
+  )
+  const summary = el('summary')
+  const inputs = []
+  const limit = (key, side, text) => {
+    const input = el('input', { type: 'number', min: 0, inputMode: 'numeric', placeholder: text, ariaLabel: `${STATS[key]}, ${text === 'min' ? 'minimo' : 'massimo'}` })
+    input.addEventListener('input', () => {
+      limits[key + side] = input.value
+      refresh()
+    })
+    inputs.push(input)
+    return input
+  }
+  const panel = el(
+    'details',
+    { className: 'limits' },
+    summary,
+    el(
+      'div',
+      {},
+      ...stats.map((key) => el('fieldset', {}, el('legend', { textContent: STATS[key] }), limit(key, 'Min', 'min'), limit(key, 'Max', 'max'))),
+      button('Azzera', () => {
+        for (const key in limits) delete limits[key]
+        for (const input of inputs) input.value = ''
+        refresh()
+      }),
+    ),
+  )
+  const used = () => Object.values(limits).filter((value) => value !== '').length
+  const sort = () => (stats.includes(view.sort) ? view.sort : '')
+  return {
+    nodes: [byNeed, el('div', { className: 'sorting' }, sorting, direction, panel)],
+    active: () => !!(need || used() || sort()),
+    sorted: () => !!sort(),
+    apply(items) {
+      summary.textContent = 'Filtra per valore' + (used() ? ` (${used()})` : '')
+      direction.hidden = !sort()
+      direction.textContent = view.up ? 'Crescente ↑' : 'Decrescente ↓'
+      let found = items.filter((item) =>
+        stats.every((key) => {
+          const [low, high] = [limits[key + 'Min'], limits[key + 'Max']]
+          return (!low || item.v[key] >= Number(low)) && (!high || item.v[key] <= Number(high))
+        }),
+      )
+      const count = {}
+      for (const item of found) if (isGear(item)) count[item.need] = (count[item.need] ?? 0) + 1
+      // La scelta attuale resta visibile anche se gli altri filtri la svuotano
+      const kinds = Object.keys(NEED).filter((key) => count[key] || key === need)
+      byNeed.replaceChildren(
+        kinds.length > 1 || need
+          ? chips('Attributi richiesti', [['', 'Tutti'], ...kinds.map((key) => [key, `${NEED[key]} (${count[key] ?? 0})`])], need, (value) => {
+              need = value
+              refresh()
+            })
+          : '',
+      )
+      if (need) found = found.filter((item) => isGear(item) && item.need === need)
+      const key = sort()
+      return key ? found.sort((a, b) => (view.up ? a.v[key] - b.v[key] : b.v[key] - a.v[key])) : found
+    },
+  }
+}
+
 ROUTES.items = (category) => {
   const mine = category ? data.oggetti.filter((item) => item.c === category) : data.oggetti
-  const choices = { '': 'Mostra unici', only: 'Solo unici', hide: 'Nascondi unici' }
+  const refine = itemRefine(mine)
   page({
     title: category ?? 'Items',
     parent: category && ['items', 'Items'],
     source: category ? category.replace(/ /g, '_') : 'Items',
     tabs: category ? pageTabs(category, 'items') : [],
     placeholder: 'Cerca per nome o statistica, es. critical',
-    filters: [
-      categorySelect('items', data.oggetti, category),
-      select('Unici', Object.entries(choices).map(([value, text]) => new Option(text, value, false, value === uniques)), (value) => {
-        uniques = value
-        refresh()
-      }),
-    ],
+    filters: [categorySelect('items', data.oggetti, category), hideSelect('Unici', 'uniques', 'unici'), hideSelect('Runeforged', 'runes', 'runeforged')],
+    refine: refine.nodes,
     show(all) {
-      const kept = mine.filter((item) => !uniques || (item.r === 'unique') === (uniques === 'only'))
-      if (category || all.length) return showItems(kept, all)
+      const kept = mine.filter((item) => passes(view.uniques, item.r === 'unique') && passes(view.runes, item.rune))
+      const found = refine.apply(kept)
+      if (category || all.length || refine.active()) return showItems(found, all, refine.sorted?.())
       say(`${kept.length} oggetti. Scegli una categoria o cerca tra tutti.`)
       $('#more').hidden = true
       categoryTiles('items', kept, (name) => `${kept.filter((item) => item.c === name).length} oggetti`)
@@ -326,13 +460,16 @@ ROUTES.unique = (kind = 'weapon') => {
   const named = [...kinds.weapon[1], ...kinds.armour[1]]
   const group = (item) => (kinds.weapon[1].includes(item.c) ? 'weapon' : named.includes(item.c) ? 'armour' : 'other')
   const all = data.oggetti.filter((item) => item.r === 'unique')
+  const mine = all.filter((item) => group(item) === kind)
+  const refine = itemRefine(mine)
   page({
     title: 'Unique',
     source: 'Unique_item',
     tabs: Object.entries(kinds).map(([id, [text]]) => [`unique/${id}`, `${text} (${all.filter((item) => group(item) === id).length})`, id === kind]),
     placeholder: 'Cerca un unico per nome o statistica',
     // La ricerca guarda tutti gli unici, qualunque scheda sia aperta
-    show: (typed) => showItems(typed.length ? all : all.filter((item) => group(item) === kind), typed),
+    refine: refine.nodes,
+    show: (typed) => showItems(refine.apply(typed.length ? all : mine), typed, refine.sorted?.()),
   })
 }
 
@@ -340,6 +477,7 @@ ROUTES.modifiers = (category, index) => {
   const pools = data.equip.map((pool, id) => ({ ...pool, id })).filter((pool) => pool.c === category)
   const pool = pools.find((pool) => pool.id === Number(index)) ?? pools[0]
   const path = 'modifiers/' + encodeURIComponent(category)
+  let type = ''
   page({
     title: category ?? 'Modifiers',
     parent: category && ['modifiers', 'Modifiers'],
@@ -353,11 +491,15 @@ ROUTES.modifiers = (category, index) => {
         select('Tipo', pools.map((entry) => new Option(entry.l || 'Tutti', entry.id, false, entry === pool)), (id) => (location.hash = `${path}/${id}`)),
     ].filter(Boolean),
     show(all) {
-      if (pool) return showMods(pool, all)
+      if (pool)
+        return showMods(pool, all, type, (title) => {
+          type = title
+          refresh()
+        })
       const found = data.equip.filter((entry) => matches(entry.c.toLowerCase(), all))
       say(found.length ? 'Scegli un equipaggiamento per vedere i modificatori che può avere.' : 'Nessun equipaggiamento con questo nome.')
       const total = (name) => data.equip.find((entry) => entry.c === name)
-      categoryTiles('modifiers', found, (name) => `${Object.keys(MODS).reduce((sum, key) => sum + total(name)[key].length, 0)} modificatori`)
+      categoryTiles('modifiers', found, (name) => `${total(name).s.reduce((sum, [, , ids]) => sum + ids.length, 0)} modificatori`)
     },
   })
 }
@@ -412,10 +554,16 @@ async function start() {
   const byName = new Map(data.oggetti.map((item) => [item.n, item]))
   itemNamed = (name) => byName.get(name)
   for (const item of data.oggetti) {
+    const property = (label) => Number(item.p?.find(([name]) => name === label)?.[1].split('-').pop() ?? 0)
+    const [level = 0, str = 0, dex = 0, int = 0] = item.q ?? []
+    item.v = { armour: property('Armour'), evasion: property('Evasion'), shield: property('Energy Shield'), level, str, dex, int }
+    item.need = ['str', 'dex', 'int'].filter((key) => item.v[key]).join('_') || 'none'
+    // Anche gli unici fatti su una base runeforged. Runemastered è la stessa lavorazione, sugli unici
+    item.rune = /^Rune(forged|mastered) /.test(item.n) || /^Rune(forged|mastered) /.test(item.b)
     item.name = item.n.toLowerCase()
     item.search = [item.n, item.b, item.c, ...(item.x ?? []), ...(item.m ?? [])].join('\n').toLowerCase()
   }
-  for (const group of data.gruppi) group.search = [group.t, ...group.r.flat()].join('\n').toLowerCase()
+  for (const group of data.gruppi) group.search = [group.g?.replaceAll('_', ' '), ...group.r.flat()].join('\n').toLowerCase()
   $('#version').textContent = 'Versione del gioco: ' + data.versione
   buildMenu()
   $('#search').addEventListener('input', refresh)

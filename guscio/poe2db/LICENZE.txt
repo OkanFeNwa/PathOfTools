@@ -2,6 +2,11 @@ Fonti dei file .json, di albero.webp e delle icone
 
 Dati e immagini del gioco: (c) Grinding Gear Games
 
+== poe2-data (https://github.com/JASYTIONLINE/poe2-data-1.0.0.5.3)
+Licenza non indicata. Usato solo per sapere a quali equipaggiamenti si applicano Essence e Alloy: dati del gioco.
+
+------------------------------------------------------------------------------
+
 == RePoE (https://github.com/repoe-fork/repoe-fork)
 MIT License
 
