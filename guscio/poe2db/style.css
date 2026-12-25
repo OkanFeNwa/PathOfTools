@@ -150,6 +150,11 @@ aside p { margin: 2px 0 } aside .close { position: absolute; top: 4px; right: 4p
 .tag.life { color: #e37b7b } .tag.mana, .tag.energy_shield { color: #8aa6ee } .tag.physical { color: #d9b98c }
 .tag.elemental { color: #e6a8d0 } .tag:is(.armour, .evasion, .defences, .block, .runic_ward) { color: #8fc7c4 }
 .tag.amanamu_mod, .tag.kurgal_mod, .tag.ulaman_mod { color: #7fce9c }
+button.tag { display: inline-flex; align-items: center; gap: 5px; padding-right: 5px } button.tag:hover { border-color: currentColor }
+.mods .tag img { width: 20px; height: 20px; margin: 0 }
+#tip { position: fixed; z-index: 2; display: grid; grid-template-columns: 40px 1fr; gap: 12px; width: max-content; max-width: min(340px, calc(100vw - 16px)); padding: 12px 14px; pointer-events: none;
+  border: 1px solid #ffffff2e; border-radius: 12px; background: #1b1613f5; box-shadow: 0 12px 32px #000b; font-size: 14px }
+#tip p { margin: 2px 0 0; color: var(--mod) }
 .mods details { border-bottom: 1px solid #26221e }
 .mods summary { display: grid; grid-template-columns: 1fr auto; gap: 14px; padding: 9px 6px; cursor: pointer; color: var(--mod); white-space: pre-line }
 .mods summary:hover { background: #1e1a17 }

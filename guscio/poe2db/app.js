@@ -132,6 +132,7 @@ function page({ title, parent, source, tabs = [], filters = [], refine = [], pla
   refresh()
 }
 function refresh() {
+  hideTip()
   shown = PAGE
   draw(words())
 }
@@ -246,9 +247,48 @@ const sourceIcon = (name) => {
   return item?.r === 'currency' && item.i && icon(item, 22)
 }
 
-const modRow = ({ r: tiers, g = '' }) => {
+// Il catalyst di ogni etichetta, letto dal suo testo. Esistono solo per anelli, amuleti e gioielli
+function catalystsFor(category) {
+  const found = {}
+  for (const item of data.oggetti) {
+    const [, kinds, targets] = (item.n.endsWith(' Catalyst') && item.m?.[0].match(/enhances (.+) modifiers on an? (.+)/)) || []
+    if (!kinds || !targets.split(' or ').includes(category.toLowerCase().replace(/s$/, ''))) continue
+    const tags = kinds.toLowerCase().split(/, | and /).map((kind) => kind.replace(' ', '_'))
+    // Nel gioco armour, evasion ed energy shield stanno sotto l'etichetta "defences"
+    for (const tag of tags.includes('armour') ? ['defences', ...tags] : tags) found[tag] = item
+  }
+  return found
+}
+
+const tip = el('div', { id: 'tip', role: 'tooltip', hidden: true })
+document.body.append(tip)
+const hideTip = () => (tip.hidden = true)
+function showTip(node, item) {
+  tip.replaceChildren(icon(item, 40), el('div', {}, el('strong', { className: 'currency', textContent: item.n }), ...item.m.map((text) => el('p', { textContent: text }))))
+  tip.hidden = false
+  const at = node.getBoundingClientRect()
+  tip.style.left = Math.max(8, Math.min(at.left, document.documentElement.clientWidth - tip.offsetWidth - 8)) + 'px'
+  tip.style.top = (at.bottom + 8 + tip.offsetHeight > innerHeight ? at.top - tip.offsetHeight - 8 : at.bottom + 8) + 'px'
+}
+addEventListener('scroll', hideTip, { passive: true })
+addEventListener('keydown', (event) => event.key === 'Escape' && hideTip())
+
+function tagCapsule(tag, item) {
+  const props = { className: 'tag ' + tag, textContent: tag.replace('_mod', '').replace('_', ' ') }
+  if (!item) return el('i', props)
+  const show = () => showTip(node, item)
+  // Dopo un tocco il browser può simulare l'uscita del mouse: resta finché l'etichetta è attiva
+  const leave = () => node !== document.activeElement && hideTip()
+  const node = el('button', { ...props, type: 'button', onmouseenter: show, onfocus: show, onclick: show, onmouseleave: leave, onblur: hideTip }, icon(item, 20))
+  node.setAttribute('aria-describedby', 'tip')
+  return node
+}
+
+const modRow = ({ r: tiers, g = '' }, catalysts) => {
   const count = tiers.length === 1 ? `livello ${tiers[0][0]}` : `${tiers.length} tier · livello ${tiers[0][0]}`
-  const tags = g.split(' ').filter(Boolean).map((tag) => el('i', { className: 'tag ' + tag, textContent: tag.replace('_mod', '').replace('_', ' ') }))
+  const names = g.split(' ').filter(Boolean)
+  // Un catalyst vale per più etichette della stessa riga: si vede solo sulla prima
+  const tags = names.map((tag, n) => tagCapsule(tag, names.findIndex((other) => catalysts[other] === catalysts[tag]) === n && catalysts[tag]))
   return el(
     'details',
     {},
@@ -258,11 +298,13 @@ const modRow = ({ r: tiers, g = '' }) => {
 }
 
 // Le sezioni di PoE2DB, una per tipo di modificatore: prefissi sempre a sinistra e suffissi sempre a destra, anche se mancano gli altri
-const affixes = (title, groups = []) =>
-  el('div', { className: groups.length ? '' : 'empty' }, el('h3', { textContent: `${title} (${groups.length})` }), ...groups.map(modRow))
+const affixes = (title, groups = [], row) =>
+  el('div', { className: groups.length ? '' : 'empty' }, el('h3', { textContent: `${title} (${groups.length})` }), ...groups.map(row))
 
 function showMods(pool, all, only, pick, bases) {
   const types = {}
+  const catalysts = catalystsFor(pool.c)
+  const row = (group) => modRow(group, catalysts)
   let total = 0
   for (const [title, kind, ids] of pool.s) {
     const groups = ids.map((id) => data.gruppi[id]).filter((group) => matches(group.search, all))
@@ -295,7 +337,7 @@ function showMods(pool, all, only, pick, bases) {
           el(
             'div',
             { className: 'columns' },
-            ...(type[''] ? [el('div', { className: 'wide-type' }, ...type[''].map(modRow))] : [affixes('Prefissi', type.prefix), affixes('Suffissi', type.suffix)]),
+            ...(type[''] ? [el('div', { className: 'wide-type' }, ...type[''].map(row))] : [affixes('Prefissi', type.prefix, row), affixes('Suffissi', type.suffix, row)]),
           ),
         ),
       ),
