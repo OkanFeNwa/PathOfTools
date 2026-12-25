@@ -29,8 +29,15 @@ tocca() { # testo da aspettare, nome della schermata
   adb logcat -d -b main,system,crash,events | grep -E "E AndroidRuntime|FATAL|am_(crash|kill|proc_died|proc_start|low_memory)|wm_(finish|set_resumed|create|destroy|task_moved)|START u0|Force stopping|Killing|$app" | grep -v uiautomator | head -90 || true
   return 1
 }
+# Chrome, aperto dal collegamento, resterebbe dietro l'app
+adb shell am force-stop com.android.chrome
 adb uninstall $app
 adb install vecchia.apk
+# Android finisce la rimozione in ritardo e può chiudere l'app appena riaperta
+adb shell am wait-for-broadcast-idle > /dev/null 2>&1 || true
+sleep 5
+# Letta adesso: durante la prova potrebbe uscire una versione nuova
+ultima=$(curl -fsSL https://github.com/OkanFeNwa/PathOfTools/releases/latest/download/versione.json | jq -r .tag)
 adb logcat -c
 adb shell am start -W -n $app/.MainActivity
 # La proposta dell'avvio si può rimandare e richiamare dalle impostazioni
@@ -58,7 +65,6 @@ for _ in $(seq 30); do
 done
 adb exec-out screencap -p > 13-esito.png
 adb logcat -d | grep -i "PackageInstaller\|INSTALL_FAILED" | tail -5 || true
-ultima=$(curl -fsSL https://github.com/OkanFeNwa/PathOfTools/releases/latest/download/versione.json | jq -r .tag)
 grep "versionName=${ultima#v}" versione.txt
 # La nuova versione parte con la stessa firma e gli stessi dati
 adb shell am start -W -n $app/.MainActivity

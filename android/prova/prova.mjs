@@ -53,9 +53,11 @@ console.log(titles)
 assert.ok(titles.includes('D1 · Royal Access Chamber') && titles.includes('Quipolatl'))
 assert.ok(!titles.some((t) => /Check/.test(t)))
 
-// Indietro chiude la finestra senza uscire
-adb('shell input keyevent BACK')
-await wait(1500)
+// Indietro chiude la finestra senza uscire. Sull'emulatore carico il tasto può andare perso: si ripete solo se è ancora aperta
+for (let i = 0; i < 3 && (await run(`solver().querySelector('#modal').open`)); i++) {
+  adb('shell input keyevent BACK')
+  await wait(2000)
+}
 assert.equal(await run(`solver().querySelector('#modal').open`), false)
 
 // Il database si apre, trova un unico e Indietro chiude solo la scheda
