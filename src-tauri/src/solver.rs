@@ -24,6 +24,8 @@ const FIXES: &str = include_str!("../../correzioni.patch");
 const TRIAL: &str = "solver-prova";
 /// Ricorda quali correzioni sono state applicate, per riprovarci quando l'app ne porta di nuove.
 const APPLIED: &str = "correzioni.txt";
+/// La versione che l'utente ha chiesto di installare ma che non andava d'accordo con le nostre correzioni.
+const WANTED: &str = "solver-richiesto.txt";
 
 /// La pagina non può inviare nulla in rete: le catture dello schermo restano qui.
 const POLICY: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; \
@@ -218,6 +220,14 @@ pub fn prepare() -> Result<bool, String> {
     if fs::read_to_string(crate::folder().join(APPLIED)).unwrap_or_default() == fixes_id() {
         return Ok(false);
     }
+    // Le correzioni dell'app nuova possono sbloccare il solver già richiesto. Mai uno più recente, che nessuno ha approvato
+    let wanted = crate::folder().join(WANTED);
+    if let Ok(version) = fs::read_to_string(&wanted) {
+        let _ = fs::remove_file(&wanted);
+        if matches!(install(&version, true), Ok(true)) {
+            return Ok(true);
+        }
+    }
     let base = git(&["merge-base", "HEAD", "@{upstream}"])?;
     if !install(&base, true)? {
         // Riproverà con la prossima versione dell'app
@@ -270,7 +280,13 @@ pub fn update_check() -> Result<Value, String> {
 pub fn update_install(drop_fixes: bool) -> Result<bool, String> {
     let _guard = GIT.lock().unwrap();
     let upstream = git(&["rev-parse", "@{upstream}"])?;
-    install(&upstream, !drop_fixes)
+    let wanted = crate::folder().join(WANTED);
+    fs::write(&wanted, &upstream).map_err(|e| e.to_string())?;
+    let installed = install(&upstream, !drop_fixes)?;
+    if installed {
+        let _ = fs::remove_file(wanted);
+    }
+    Ok(installed)
 }
 
 #[cfg(test)]
@@ -310,6 +326,18 @@ mod tests {
         assert!(folder.join("solver/index.html").is_file());
         let aside = fs::read_dir(&folder).unwrap().flatten().find(|f| f.file_name().to_string_lossy().starts_with("solver-rovinato-"));
         assert!(aside.unwrap().path().join("mio.txt").is_file());
+        // App nuova con correzioni nuove: il solver passa alla versione richiesta, e senza richiesta non avanza
+        let news = |requested: bool| {
+            git(&["reset", "--hard", "@{upstream}~3"]).unwrap();
+            if requested {
+                fs::write(folder.join(super::WANTED), git(&["rev-parse", "@{upstream}"]).unwrap()).unwrap();
+            }
+            fs::write(folder.join(super::APPLIED), "vecchie").unwrap();
+            assert_eq!(prepare(), Ok(true));
+            assert!(!folder.join(super::WANTED).exists());
+            super::update_check().unwrap()["news"].as_array().unwrap().len()
+        };
+        assert_eq!((news(true), news(false)), (0, 3));
         let _ = fs::remove_dir_all(folder);
     }
 

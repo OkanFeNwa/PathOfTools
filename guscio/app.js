@@ -216,7 +216,9 @@ function buildSettings() {
         ? 'Il solver si aggiorna insieme all’app.'
         : `Solver: ${version}` + (fixes ? `, con ${fixes === 1 ? 'una correzione nostra' : fixes + ' correzioni nostre'}` : '')
       solverNews = !!solver.value.news.length
-      news.push(...solver.value.news.map((text) => 'Solver: ' + text))
+      // Si installa sempre l'ultima versione, anche se nel frattempo ne sono uscite altre
+      const [last, ...older] = solver.value.news
+      if (last) news.push('Solver: ' + last + (older.length ? ` (e altre ${older.length} novità)`.replace('altre 1 ', 'un’altra ') : ''))
     } else errors.push(solver.reason)
     for (const list of all('.overlay-news'))
       list.replaceChildren(...news.map((text) => Object.assign(document.createElement('li'), { textContent: text })))
@@ -239,7 +241,12 @@ function buildSettings() {
       let done = true
       if (solverNews) {
         setStatus('Provo e installo il nuovo solver…')
-        done = await overlay.invoke('update_install', { dropFixes })
+        try {
+          done = await overlay.invoke('update_install', { dropFixes })
+        } catch (message) {
+          // L'app nuova porta correzioni aggiornate e al riavvio riprova da sola
+          if (!newApp) throw message
+        }
         if (done) solverNews = false
       }
       if (newApp) {
