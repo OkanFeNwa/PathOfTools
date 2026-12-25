@@ -25,6 +25,8 @@ tocca() { # testo da aspettare, nome della schermata
   done
   adb exec-out screencap -p > "$2-manca.png"
   echo "Non trovo: $1"
+  # Chi ha chiuso l'app, o le è passato davanti
+  adb logcat -d -b main,system,crash,events | grep -E "AndroidRuntime|FATAL|am_(crash|kill|proc_died|proc_start)|wm_(finish|resume|create|destroy)|START u0|ActivityManager: (Force|Kill)|pathoftools" | tail -80 || true
   return 1
 }
 adb uninstall $app
