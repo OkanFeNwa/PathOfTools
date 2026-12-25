@@ -23,9 +23,10 @@ use xcap::{Monitor, Window};
 
 const GAME: &str = "Path of Exile 2";
 /// Gli unici collegamenti esterni, aperti nel browser: questi e le pagine di PoE2DB.
-const LINKS: [&str; 8] = [
+const LINKS: [&str; 9] = [
     "https://github.com/HonorCodes/a-temple-solver",
     "https://buymeacoffee.com/honorcodes",
+    "https://pathofexile2.com/en/community/post/26966",
     "https://github.com/OkanFeNwa/PathOfTools",
     "https://github.com/repoe-fork/repoe-fork",
     "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2",

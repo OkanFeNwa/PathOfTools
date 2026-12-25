@@ -2,7 +2,7 @@
 :root { --edge: clamp(12px, 3vw, 36px); --field: #1a1919; --field-line: #4b4238; --hair: #26221e;
   --glass: linear-gradient(160deg, #ffffff24, #ffffff0a 35%, #ffffff05), #1b1613cc; scroll-padding-top: 84px }
 body { width: 100%; max-width: 1240px; min-height: 100dvh; margin: 0 auto; padding: 0 var(--edge); display: flex; flex-direction: column; background: none }
-header, #snakeBanner, main, footer { width: 100%; max-width: none; margin-inline: 0 }
+header, #snakeBanner, #updateBanner, main, footer { width: 100%; max-width: none; margin-inline: 0 }
 
 header { position: sticky; top: 0; z-index: 8; width: auto; height: auto; min-height: 71px; margin: 0 calc(-1 * var(--edge)) 18px; padding: 14px var(--edge); border-bottom: 1px solid #ffffff1f }
 header::before { content: ''; position: absolute; inset: 0; z-index: -1; background: #100f10a6; backdrop-filter: blur(18px) saturate(170%) }
@@ -14,7 +14,8 @@ nav .navbtn, nav .tool { min-height: 42px; background: var(--field); border-colo
 nav button:enabled:hover { background: #1e1a17; border-color: #8a7550 }
 
 main { flex: 1 0 auto; align-content: start }
-#snakeBanner { background: #1e1a17; border-color: var(--line); border-radius: 9px }
+#snakeBanner, #updateBanner { background: #1e1a17; border-color: var(--line); border-radius: 9px }
+#updateBanner { background: #2a1715; border: 1px solid #6b3a35 }
 .panel { background: #151313; border-color: var(--hair); border-radius: 16px; box-shadow: none }
 .board-column { top: 84px }
 /* 82px in meno dell'autore: qui l'intestazione resta sempre visibile */

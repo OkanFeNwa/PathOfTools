@@ -34,6 +34,7 @@ public class MainActivity extends Activity {
     private static final Set<String> LINKS = Set.of(
             "https://github.com/HonorCodes/a-temple-solver",
             "https://buymeacoffee.com/honorcodes",
+            "https://pathofexile2.com/en/community/post/26966",
             "https://github.com/OkanFeNwa/PathOfTools",
             "https://github.com/repoe-fork/repoe-fork",
             "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2",

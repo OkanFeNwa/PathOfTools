@@ -1,4 +1,4 @@
-From 7bbc017e6f3cc36ba0913fde777437c0f857c4b6 Mon Sep 17 00:00:00 2001
+From 4fccb2e1604d0fbe58704dfcbf51b1b15e47c9c6 Mon Sep 17 00:00:00 2001
 From: OkanFeNwa <87324379+OkanFeNwa@users.noreply.github.com>
 Date: Thu, 24 Dec 2026 05:19:05 +0100
 Subject: [PATCH] Add a completable room before the Royal Access ritual
@@ -9,14 +9,14 @@ Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
  app.mjs               |  9 +++++++--
  engine.test.mjs       |  1 +
  rush-rewards.test.mjs | 41 ++++++++++++++++++++++++++++++++++++++++-
- rush.mjs              | 28 ++++++++++++++++++++++++++--
- 5 files changed, 75 insertions(+), 6 deletions(-)
+ rush.mjs              | 27 ++++++++++++++++++++++++++-
+ 5 files changed, 75 insertions(+), 5 deletions(-)
 
 diff --git a/README.md b/README.md
-index 18a6581..915b27b 100644
+index 52b2ea9..44f9a9b 100644
 --- a/README.md
 +++ b/README.md
-@@ -92,7 +92,7 @@ Select **Atziri Rush** to farm Atziri for Zerphi’s Infamy and Atziri’s Commu
+@@ -102,7 +102,7 @@ Select **Atziri Rush** to farm Atziri for Zerphi’s Infamy and Atziri’s Commu
  2. Watch the teal route as you add cards. Dashed tiles show gaps. When the hand can finish the route, the board shows the number of placements. Select **Solve rush** and follow the numbers.
  3. Select **Architect defeated** after the fight. Enter all the cards you see, including Royal Access if offered. Mark the highlighted tiles once and select **Solve rewards**. Rush can use another reward to close a gap.
  4. **Keep Royal Access separate until you can also reach E1.** You can reach E1 first or finish both routes in one turn. A vault can connect the two. Entering with only Royal Access connected risks losing the chamber on exit.
@@ -26,16 +26,16 @@ index 18a6581..915b27b 100644
  If you already ran with Royal Access connected and E1 out of reach, select **Already ran?** Review the rooms that survived. The solver clears unconfirmed cards and keeps your medallions.
  
 diff --git a/app.mjs b/app.mjs
-index 3f86974..281a695 100644
+index 6a738f3..35cf36b 100644
 --- a/app.mjs
 +++ b/app.mjs
 @@ -1,4 +1,4 @@
 -import { bossRoute, calculatePlan } from './rush.mjs'
 +import { bossRoute, calculatePlan, ritualNeedsRoom } from './rush.mjs'
- import { architect, chamber, canMark, newEncounter, pool, encounterPlan } from './encounters.mjs'
+ import { architect, chamber, canMark, newEncounter, pool, planEncounter } from './encounters.mjs'
  import { rooms, restricted, offered, biomes, medallionRooms } from './rooms.mjs'
  import { hint, refreshHint } from './hints.mjs'
-@@ -573,6 +573,11 @@ function rushNote(board) {
+@@ -584,6 +584,11 @@ function rushNote(board) {
    }
    const route = bossRoute(board)
    if (route.stage === 'atziri' && route.ready && skipFight(board, state, 'atziri')) return skipAtziri()
@@ -47,7 +47,7 @@ index 3f86974..281a695 100644
    const text = rushAction(route, board)
    if (rushPreview()?.route.ready && !route.ready) {
      const target = route.stage === 'atziri' ? 'Atziri' : 'the Architect'
-@@ -1973,7 +1978,7 @@ function showGuide() {
+@@ -2004,7 +2009,7 @@ function showGuide() {
   </details>
   <h3>Atziri Rush</h3>
   <p>Farm Atziri for Atziri’s Communion and Zerphi’s Infamy at level 75+. No confirmed room bonus improves either drop rate.</p>
@@ -55,12 +55,12 @@ index 3f86974..281a695 100644
 + <ol><li>Mark the Architect where he appears in game. Lock the layout, enter your cards and follow the numbers.</li><li>Select <strong>Architect defeated</strong>. Enter every card the console offers. Mark each highlighted tile once. Select <strong>Solve rewards</strong>. When the temple closes, tap the Architect’s new tile.</li><li><strong>Keep Royal Access disconnected until you can also reach E1.</strong> Opening early risks losing the chamber.</li><li>Once both connect to the entrance, along with at least one ordinary room, complete the Royal Access ritual. Defeat Atziri and use her Medallion at the vault.</li></ol>
   <p>Fight the bosses on separate runs. If your kills are fast, consider Jado’s Untold Histories for Lineage drops. Pinnacle bosses take 35% less damage. Its effect on the vault is unconfirmed.</p>
   <h3>1. Earn all 36 Temple points</h3>
-  <p>Before building the full chain, clear Lira Vaal maps northeast of the Atlas start. Defeat the Architect to unlock medallions. Open Royal Access and defeat Atziri in your own temple. Finish the remaining city maps and boss kills until you have all 36 points.</p>
+  <p>Clear Lira Vaal maps northeast of the Atlas start. Use Atziri Rush for your first kills. Defeat the Architect to unlock medallions, then open Royal Access and defeat Atziri in your own temple. Switch back to Full Temple to build while you earn the remaining points.</p>
 diff --git a/engine.test.mjs b/engine.test.mjs
-index 7f76dfb..7434a05 100644
+index 0844a0c..5d7489b 100644
 --- a/engine.test.mjs
 +++ b/engine.test.mjs
-@@ -781,6 +781,7 @@ test('Atziri requires both Royal Access and E1, even if the Architect is reachab
+@@ -792,6 +792,7 @@ test('Atziri requires both Royal Access and E1, even if the Architect is reachab
    const board = start()
    board[75] = tile('architect')
    board[77] = tile('access')
@@ -69,7 +69,7 @@ index 7f76dfb..7434a05 100644
    for (const i of [67, 58, 49, 40, 31, 22, 13]) board[i] = tile('path')
    const plan = rushPlan(board, [tile('path', 1, 5), tile('armoury')], [])
 diff --git a/rush-rewards.test.mjs b/rush-rewards.test.mjs
-index b0912ec..743c4a3 100644
+index 1e16c97..4695dcb 100644
 --- a/rush-rewards.test.mjs
 +++ b/rush-rewards.test.mjs
 @@ -1,7 +1,7 @@
@@ -97,9 +97,9 @@ index b0912ec..743c4a3 100644
    const hand = [tile('synth'), tile('smithy'), tile('sacrifice')]
    assert.deepEqual(rushPlan(board, hand, []).moves, [])
    board[75] = tile('reward')
-@@ -161,3 +163,40 @@ test('a side reward never takes a redraw or exposes Royal Access before E1', ()
-   assert.ok(!reachable(unsafe.board).has(74))
-   checkMoves(board, unsafe)
+@@ -180,3 +182,40 @@ test('Rush keeps both draws when preparing a side route would rule out an E2 and
+   assert.equal(finish.route.ready, true)
+   assert.equal(finish.reroll, false)
  })
 +
 +test('a Paths-only route to Atziri adds one room so the ritual can be completed', () => {
@@ -139,10 +139,10 @@ index b0912ec..743c4a3 100644
 +  assert.equal(ritualNeedsRoom(board), false)
 +})
 diff --git a/rush.mjs b/rush.mjs
-index 3f99fb7..7c0a18b 100644
+index 20c2222..80ac8e5 100644
 --- a/rush.mjs
 +++ b/rush.mjs
-@@ -19,7 +19,7 @@ import {
+@@ -20,7 +20,7 @@ import {
    solve,
    future,
  } from './engine.mjs'
@@ -151,7 +151,7 @@ index 3f99fb7..7c0a18b 100644
  
  const entrance = 76
  const gapCost = 10000
-@@ -97,6 +97,17 @@ export function bossRoute(board) {
+@@ -98,6 +98,17 @@ export function bossRoute(board) {
    return { stage, target, tiles, gaps, ready: !gaps.length, cost, detour }
  }
  
@@ -169,7 +169,7 @@ index 3f99fb7..7c0a18b 100644
  function bonuses(state) {
    return (state.bonuses ??= lootValue(totals(state.board, state.active, state.rules)))
  }
-@@ -305,6 +316,19 @@ function nearbyLoot(state, cards, cap) {
+@@ -306,6 +317,19 @@ function nearbyLoot(state, cards, cap) {
    return best ?? state
  }
  
@@ -189,12 +189,11 @@ index 3f99fb7..7c0a18b 100644
  function slowsRoute(next, current) {
    return !next.tiles.length || next.cost > current.cost || (next.detour && !current.detour)
  }
-@@ -360,7 +384,7 @@ export function rushPlan(board, hand, inventory, cap = 3, rules = {}) {
-   }
-   prepareDoor(best, cards, cap)
+@@ -362,6 +386,7 @@ export function rushPlan(board, hand, inventory, cap = 3, rules = {}) {
    const reroll = canReroll && rushReroll(best, redrawCount(best), cap)
--  if (!reroll) best = nearbyLoot(best, cards, cap)
-+  if (!reroll) best = ritualRoom(nearbyLoot(best, cards, cap), cards, cap)
+   if (!reroll && (!rules.recovering || best.route.stage === 'atziri')) prepareDoor(best, cards, cap)
+   if (!reroll && !rules.recovering) best = nearbyLoot(best, cards, cap)
++  if (!reroll) best = ritualRoom(best, cards, cap)
    const result = best.board.slice()
    const spend = []
    for (const { index, i } of best.moves) {
