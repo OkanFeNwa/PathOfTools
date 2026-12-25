@@ -1,5 +1,6 @@
-//! Il solver originale vive nella cartella dati dell'app, con sopra le nostre correzioni.
-//! Qui lo si scarica, lo si aggiorna e si servono i file: la cornice da guscio/, il solver sotto temple/.
+//! Il solver con le nostre correzioni è incluso nell'exe (guscio/temple/, lo aggiunge pubblica.yml).
+//! Con Git e Node.js installati se ne tiene una copia nella cartella dati, che si aggiorna e si modifica da sola.
+//! Qui la si gestisce e si servono i file: la cornice da guscio/, il solver sotto temple/.
 
 use std::{
     collections::hash_map::DefaultHasher,
@@ -7,7 +8,7 @@ use std::{
     hash::{Hash, Hasher},
     path::{Component, Path, PathBuf},
     process::Command,
-    sync::Mutex,
+    sync::{Mutex, OnceLock},
 };
 
 use serde_json::{Value, json};
@@ -39,7 +40,20 @@ fn solver_file(path: &str) -> Option<&str> {
     Path::new(file).components().all(|c| matches!(c, Component::Normal(_))).then_some(file)
 }
 
-/// La cornice e il database sono incorporati nell'exe (cartella guscio/), il solver sta su disco.
+/// Senza Git e Node.js la copia su disco non si potrebbe aggiornare: si usa il solver incluso nell'exe.
+fn updatable() -> bool {
+    static FOUND: OnceLock<bool> = OnceLock::new();
+    *FOUND.get_or_init(|| git_program().and(node()).is_ok())
+}
+
+/// Il file richiesto: il solver tutto dalla copia su disco, se c'è, altrimenti tutto dall'exe. Mai metà e metà.
+fn find(path: &str, disk: Option<&Path>, embedded: impl Fn(&str) -> Option<Vec<u8>>) -> Option<Vec<u8>> {
+    match disk.filter(|_| path.starts_with("temple/")) {
+        Some(disk) => fs::read(disk.join(solver_file(path)?)).ok(),
+        None => embedded(path),
+    }
+}
+
 pub fn serve(app: &AppHandle, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     let path = match request.uri().path().trim_start_matches('/') {
         "" => "index.html",
@@ -51,7 +65,11 @@ pub fn serve(app: &AppHandle, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
             .header(header::CACHE_CONTROL, "no-store")
             .header(header::CONTENT_SECURITY_POLICY, POLICY)
     };
-    let body = solver_file(path).and_then(|p| fs::read(crate::folder().join("solver").join(p)).ok());
+    let disk = Some(crate::folder().join("solver")).filter(|solver| updatable() && solver.join("index.html").is_file());
+    let body = find(path, disk.as_deref(), |path| {
+        Path::new(path).extension()?;
+        app.asset_resolver().get(path.into()).map(|asset| asset.bytes)
+    });
     let mime = match Path::new(path).extension().and_then(|e| e.to_str()) {
         Some("html") => "text/html",
         Some("mjs" | "js") => "text/javascript",
@@ -74,8 +92,6 @@ pub fn serve(app: &AppHandle, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
             )
             .into(),
         )
-    } else if let Some(asset) = app.asset_resolver().get(path.into()).filter(|_| Path::new(path).extension().is_some()) {
-        response(mime).body(asset.bytes)
     } else {
         response(mime).status(StatusCode::NOT_FOUND).body(Vec::new())
     }
@@ -84,7 +100,7 @@ pub fn serve(app: &AppHandle, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
 
 fn run_git(folder: &str, args: &[&str]) -> Result<String, String> {
     crate::output(
-        Command::new(program("git.exe", r"C:\Program Files\Git\cmd\git.exe")?)
+        Command::new(git_program()?)
             // Niente pulizia in sottofondo: riscrive tutti i dati, e interrotta può rovinarli
             .args(["-c", "maintenance.auto=false", "-c", "gc.auto=0"])
             .args(args)
@@ -125,6 +141,10 @@ fn program(name: &str, usual: &str) -> Result<PathBuf, String> {
         .chain([PathBuf::from(usual)])
         .find(|file| file.is_file())
         .ok_or_else(|| format!("Per il solver serve {name}, che non trovo."))
+}
+
+fn git_program() -> Result<PathBuf, String> {
+    program("git.exe", r"C:\Program Files\Git\cmd\git.exe")
 }
 
 fn node() -> Result<PathBuf, String> {
@@ -178,6 +198,9 @@ fn download() -> Result<(), String> {
 /// All'avvio: scarica il solver se manca o è rovinato e allinea le correzioni a quelle di questa versione dell'app.
 /// Restituisce true se la pagina già aperta va ricaricata.
 pub fn prepare() -> Result<bool, String> {
+    if !updatable() {
+        return Ok(false);
+    }
     let _guard = GIT.lock().unwrap();
     if !crate::folder().join("solver").exists() {
         *STATUS.lock().unwrap() = "Primo avvio: scarico il solver, può volerci un minuto…".into();
@@ -185,7 +208,7 @@ pub fn prepare() -> Result<bool, String> {
             *STATUS.lock().unwrap() =
                 format!("Non riesco a scaricare il solver. Servono Internet e Git: poi riavvia l'app.<p>{e}");
         })?;
-        return Ok(false);
+        return Ok(true);
     }
     // Con i dati di git rovinati il solver funziona ancora, ma non si aggiornerebbe mai più
     if git(&["fsck", "--connectivity-only"]).is_err() {
@@ -228,6 +251,9 @@ fn install(version: &str, with_fixes: bool) -> Result<bool, String> {
 /// Versione installata e novità disponibili, dalla più recente.
 #[tauri::command(async)]
 pub fn update_check() -> Result<Value, String> {
+    if !updatable() {
+        return Ok(json!({ "version": null, "news": [] }));
+    }
     let _guard = GIT.lock().unwrap();
     git(&["fetch", "--quiet"]).map_err(|e| format!("Controllo non riuscito. {e}"))?;
     let base = git(&["merge-base", "HEAD", "@{upstream}"])?;
@@ -249,8 +275,22 @@ pub fn update_install(drop_fixes: bool) -> Result<bool, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{download, git, prepare, solver_file};
+    use super::{download, find, git, prepare, solver_file};
     use std::fs;
+
+    #[test]
+    fn the_solver_comes_whole_from_the_exe_or_from_the_disk() {
+        let disk = std::env::temp_dir().join(format!("PathOfTools-file-{}", std::process::id()));
+        fs::create_dir_all(&disk).unwrap();
+        fs::write(disk.join("app.mjs"), "disco").unwrap();
+        let embedded = |_: &str| Some(b"exe".to_vec());
+        assert_eq!(find("temple/app.mjs", None, embedded).unwrap(), b"exe");
+        assert_eq!(find("temple/app.mjs", Some(&disk), embedded).unwrap(), b"disco");
+        assert_eq!(find("temple/manca.mjs", Some(&disk), embedded), None);
+        assert_eq!(find("temple/../app.mjs", Some(&disk), embedded), None);
+        assert_eq!(find("index.html", Some(&disk), embedded).unwrap(), b"exe");
+        fs::remove_dir_all(disk).unwrap();
+    }
 
     /// Con la rete: cargo test -- --ignored
     #[test]

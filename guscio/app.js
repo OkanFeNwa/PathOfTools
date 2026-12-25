@@ -211,8 +211,10 @@ function buildSettings() {
     } else errors.push(app.reason)
     if (solver.status === 'fulfilled') {
       const { version, fixes } = solver.value
-      $('#overlay-solver').textContent =
-        `Solver: ${version}` + (fixes ? `, con ${fixes === 1 ? 'una correzione nostra' : fixes + ' correzioni nostre'}` : '')
+      // Senza Git e Node.js si usa il solver incluso nell'app
+      $('#overlay-solver').textContent = !version
+        ? 'Il solver si aggiorna insieme all’app.'
+        : `Solver: ${version}` + (fixes ? `, con ${fixes === 1 ? 'una correzione nostra' : fixes + ' correzioni nostre'}` : '')
       solverNews = !!solver.value.news.length
       news.push(...solver.value.news.map((text) => 'Solver: ' + text))
     } else errors.push(solver.reason)

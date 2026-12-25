@@ -14,7 +14,7 @@ PathOfTools è un progetto di appassionati, non affiliato né approvato da Grind
 
 ## Windows
 
-Metti `PathOfTools.exe` dove vuoi e avvialo, con il gioco in finestra o borderless. Al primo avvio scarica il solver.
+Metti `PathOfTools.exe` dove vuoi e avvialo, con il gioco in finestra o borderless. Non serve installare altro.
 
 - **F8** legge lo schermo del gioco. Controlla l'anteprima e premi *Apply & solve*.
 - **F7** porta la finestra in primo piano, o la riduce se lo è già.
@@ -23,10 +23,9 @@ Metti `PathOfTools.exe` dove vuoi e avvialo, con il gioco in finestra o borderle
 
 Solver, tasti e tempio salvato stanno in `%LOCALAPPDATA%\local.pathoftools.temple-overlay`.
 
-All'avvio l'app controlla se ci sono nuove versioni sue o del solver e propone di installarle.
-Il nuovo solver viene attivato solo se i suoi test passano con le nostre correzioni.
-Per il Temple Solver serve [Git](https://git-scm.com), e per aggiornarlo anche [Node.js](https://nodejs.org).
-L'app si aggiorna da sola senza account.
+All'avvio l'app controlla se c'è una versione nuova e propone di installarla, senza account. Il solver è incluso e si aggiorna con lei.
+Con [Git](https://git-scm.com) e [Node.js](https://nodejs.org) installati, l'app tiene invece una sua copia del solver, che si aggiorna
+appena l'autore pubblica una novità. La nuova versione viene attivata solo se i suoi test passano con le nostre correzioni.
 
 L'exe non ha una firma digitale a pagamento: al primo avvio Windows può mostrare un avviso di SmartScreen.
 
@@ -101,6 +100,7 @@ git push origin main v1.1.0
 
 GitHub compila exe e APK e crea la release; la prima riga del commit compare nella proposta di aggiornamento.
 *Prova Android*, tra le Actions, controlla su un emulatore l'APK e il suo aggiornamento.
+*Prova Windows* avvia l'exe su un PC senza Git né Node.js.
 `cargo test -- --ignored`, in `src-tauri/`, controlla che l'ultima release si scarichi senza account.
 
 La firma dell'APK è nei secret `FIRMA_KEYSTORE` e `FIRMA_PASSWORD`. Tieni una copia di `firma-android.keystore` e

@@ -1,0 +1,46 @@
+name: Prova Windows
+on: workflow_dispatch
+permissions:
+  contents: read
+# Un job fallito non fa fallire la prova, altrimenti GitHub manda un'email: l'esito si legge dai singoli job
+jobs:
+  # Come in pubblica.yml
+  solver:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - run: bash android/prepara-solver.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: solver, path: android/app/src/main/assets }
+  prova:
+    needs: solver
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: solver, path: solver }
+      - run: mv solver/temple guscio/temple
+      - run: cargo build --release --locked --manifest-path src-tauri/Cargo.toml
+      # Come il PC di chi ha solo Windows: Git e Node.js non si trovano né nel PATH né dove si installano di solito
+      - name: Prova senza Git né Node.js
+        shell: pwsh
+        working-directory: windows/prova
+        run: |
+          Copy-Item (Get-Command node.exe).Source prova-node.exe
+          Rename-Item 'C:\Program Files\Git\cmd\git.exe' git-nascosto.exe
+          if (Test-Path 'C:\Program Files\nodejs\node.exe') { Rename-Item 'C:\Program Files\nodejs\node.exe' node-nascosto.exe }
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'
+          Start-Process ..\..\src-tauri\target\release\pathoftools.exe
+          .\prova-node.exe prova.mjs
+          $esito = $LASTEXITCODE
+          # Serve ancora ai passi finali di GitHub
+          Rename-Item 'C:\Program Files\Git\cmd\git-nascosto.exe' git.exe
+          exit $esito
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: prova-windows, path: windows/prova/*.png }

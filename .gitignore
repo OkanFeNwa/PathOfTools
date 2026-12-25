@@ -4,6 +4,7 @@
 /android/build/
 /android/app/build/
 /android/app/src/main/assets/
+/guscio/temple/
 *.exe
 *.apk
 *.keystore
