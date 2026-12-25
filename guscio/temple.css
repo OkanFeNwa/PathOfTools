@@ -1,0 +1,57 @@
+/* Veste il Temple Solver come PoE2DB. app.js lo aggiunge alla pagina dell'autore, che resta intatta */
+:root { --edge: clamp(12px, 3vw, 36px); --field: #1a1919; --field-line: #4b4238; --hair: #26221e;
+  --glass: linear-gradient(160deg, #ffffff24, #ffffff0a 35%, #ffffff05), #1b1613cc; scroll-padding-top: 84px }
+body { width: 100%; max-width: 1240px; min-height: 100dvh; margin: 0 auto; padding: 0 var(--edge); display: flex; flex-direction: column; background: none }
+header, #snakeBanner, main, footer { width: 100%; max-width: none; margin-inline: 0 }
+
+header { position: sticky; top: 0; z-index: 8; width: auto; height: auto; min-height: 71px; margin: 0 calc(-1 * var(--edge)) 18px; padding: 14px var(--edge); border-bottom: 1px solid #ffffff1f }
+header::before { content: ''; position: absolute; inset: 0; z-index: -1; background: #100f10a6; backdrop-filter: blur(18px) saturate(170%) }
+.brand img, .eyebrow { display: none }
+h1, .brand h1 { font-size: 21px; line-height: 1.2; letter-spacing: 0; color: var(--gold); text-shadow: none; white-space: nowrap }
+h2, .maptop h2 { font-size: 21px; line-height: 1.3; letter-spacing: 0; color: var(--gold) }
+h3, .summary h3 { font-size: 18px; color: var(--gold) }
+nav .navbtn, nav .tool { min-height: 42px; background: var(--field); border-color: var(--field-line); box-shadow: none; font-weight: 400 }
+nav button:enabled:hover { background: #1e1a17; border-color: #8a7550 }
+
+main { flex: 1 0 auto; align-content: start }
+#snakeBanner { background: #1e1a17; border-color: var(--line); border-radius: 9px }
+.panel { background: #151313; border-color: var(--hair); border-radius: 16px; box-shadow: none }
+.board-column { top: 84px }
+/* 82px in meno dell'autore: qui l'intestazione resta sempre visibile */
+.viewport { max-width: min(100%, max(460px, calc(116svh - 415px))) }
+.board { background: radial-gradient(ellipse at 50% 46%, #2b221970, transparent 69%) }
+.tools [data-act='reset'] { color: #f0a79c; background: none; border-color: #6b3a35 }
+
+.switch { gap: 6px; padding: 0; background: none }
+.switch button { border-color: #3a322a; color: var(--muted) }
+.picker button, .pathlist button { background: var(--field); border-color: #39332c }
+.picker button.active, button.active, .bar .small.active, .switch button.active { background: #2b2219; border-color: #8a6b3f; color: var(--bright); box-shadow: none }
+.atlas-tip { background: #2b2219; border-color: #6b5836 }
+.primary { background: #e6c185; border-color: #e6c185; color: #21180c; box-shadow: none }
+.secondary, .chip, .tier button { background: #231f1d; border-color: var(--field-line) }
+#farm input, #waystones select, .capture-edit select { min-height: 42px; padding: 6px 12px; background: var(--field); border-color: var(--field-line); border-radius: 7px }
+
+dialog, #notice:not(:empty), #instructionDetail { border: 1px solid #ffffff2e; border-radius: 18px; background: var(--glass); backdrop-filter: blur(18px) saturate(170%); box-shadow: inset 0 1px #ffffff40, 0 18px 44px #000a }
+#notice:not(:empty), #instructionDetail { border-radius: 12px }
+dialog::backdrop { background: #0009 }
+
+footer { width: auto; margin: 28px calc(-1 * var(--edge)) 0; padding: 10px var(--edge); border-top: 1px solid #ffffff1f; color: var(--muted); font-size: 13px; line-height: 1.5 }
+.links { flex-wrap: wrap; gap: 0 18px } .links span { margin: 0 }
+.links a { width: auto; height: auto; min-height: 36px; gap: 6px; color: var(--gold); text-decoration: underline }
+.links a::after { content: attr(title) }
+.links a:hover, .links a:focus-visible { background: none }
+.links svg { width: 16px; height: 16px; fill: currentColor }
+
+@media (prefers-reduced-transparency: reduce) {
+  header::before, dialog, #notice:not(:empty), #instructionDetail { background: #1a1614; backdrop-filter: none }
+}
+@media (max-width: 800px) {
+  :root { scroll-padding-top: 70px }
+  header { min-height: 58px; margin-bottom: 12px; padding-block: 8px }
+  .board-column { top: auto }
+  .capture-actions { background: #1b1613 }
+}
+@media (max-width: 700px) {
+  h1, .brand h1 { font-size: 18px }
+  footer { flex-direction: column; align-items: flex-start; gap: 0; padding-block: 14px } .links span { flex-basis: 100% }
+}

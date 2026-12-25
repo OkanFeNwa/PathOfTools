@@ -246,6 +246,7 @@ function buildSettings() {
       }
       if (done) {
         proposal.close()
+        frame.classList.remove('ready')
         frame.contentWindow.location.reload()
         overlay.say('Solver aggiornato.')
         return checkUpdates(false)
@@ -292,10 +293,19 @@ function buildPhoneSettings() {
   dialog.querySelector('[data-check]').addEventListener('click', () => (location.href = 'pathoftools:aggiorna'))
 }
 
-frame.addEventListener('load', () => {
-  const label = frame.contentDocument.querySelector('[data-act="capture"] span')
+function dressSolver() {
+  const page = frame.contentDocument
+  const label = page.querySelector('[data-act="capture"] span')
   if (label) label.textContent = 'Paste or upload image'
-})
+  const theme = page.createElement('link')
+  theme.rel = 'stylesheet'
+  theme.href = '/temple.css'
+  theme.onload = theme.onerror = () => frame.classList.add('ready')
+  page.head.append(theme)
+}
+frame.addEventListener('load', dressSolver)
+// Se il solver ha finito prima di questo script, il suo "load" è già passato
+if (frame.contentDocument.readyState === 'complete' && frame.contentDocument.URL !== 'about:blank') dressSolver()
 // Dopo un clic sulla barra il solver non riceve più Ctrl+V: glielo si passa
 document.addEventListener('paste', (event) => {
   if (!frame.hidden) overlay.paste(event.clipboardData)
