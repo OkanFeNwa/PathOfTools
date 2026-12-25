@@ -37,3 +37,14 @@ dialog form { margin-top: 18px; text-align: right }
   nav button { flex: 1; min-height: 58px; padding: 4px 2px; gap: 1px }
   #overlay-gear { margin: 0 }
 }
+
+/* Animazioni brevi, solo in risposta a un'azione, e solo se il sistema non chiede di ridurle */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes appear { from { opacity: 0 } }
+  iframe { animation: appear .2s }
+  button { transition: background-color .15s, border-color .15s, color .15s, scale .15s } button:active:enabled { scale: .97 }
+  dialog, dialog::backdrop { transition: opacity .2s, scale .2s cubic-bezier(.22, 1, .36, 1), overlay .2s allow-discrete, display .2s allow-discrete; opacity: 0 }
+  dialog { scale: .96 }
+  dialog[open], dialog[open]::backdrop { opacity: 1; scale: 1 }
+  @starting-style { dialog[open], dialog[open]::backdrop { opacity: 0 } dialog[open] { scale: .96 } }
+}

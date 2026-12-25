@@ -4,7 +4,8 @@
   --unique: #e0925a; --normal: #f1ece4; --gem: #4cc7bd; --currency: #d3c39c }
 * { box-sizing: border-box }
 [hidden] { display: none !important }
-body { max-width: 1240px; margin: 0 auto; padding: 0 clamp(12px, 3vw, 36px) 24px }
+body { width: 100%; max-width: 1240px; margin: 0 auto; padding: 0 clamp(12px, 3vw, 36px) 24px; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column }
+main { flex: 1 }
 :focus-visible { outline: 2px solid #ffdb9e; outline-offset: 2px }
 button, select, input { font: inherit; color: inherit }
 button { cursor: pointer }
@@ -102,7 +103,7 @@ article dt { color: var(--muted) } article dd { margin: 0 }
 .row .items, .row > button { display: grid; grid-template-columns: 48px 1fr; align-items: center; gap: 12px; width: 100%; padding: 0; text-align: left; background: none; border: 0 }
 .row img { width: 48px; height: 48px; object-fit: contain } .row strong { display: block } .row small, .use { color: var(--muted) }
 .row > div { padding: 6px 0 0 60px }
-.prose { line-height: 1.6 } .prose p { max-width: 72ch }
+.prose { line-height: 1.6; overflow-wrap: anywhere } .prose p { max-width: 72ch }
 .mod { color: var(--mod); white-space: pre-line }
 .word { display: inline; min-height: 0; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: inherit;
   text-decoration: underline dotted; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 55%, transparent) }
@@ -150,11 +151,11 @@ aside p { margin: 2px 0 } aside .close { position: absolute; top: 4px; right: 4p
 .tag.life { color: #e37b7b } .tag.mana, .tag.energy_shield { color: #8aa6ee } .tag.physical { color: #d9b98c }
 .tag.elemental { color: #e6a8d0 } .tag:is(.armour, .evasion, .defences, .block, .runic_ward) { color: #8fc7c4 }
 .tag.amanamu_mod, .tag.kurgal_mod, .tag.ulaman_mod { color: #7fce9c }
-button.tag { display: inline-flex; align-items: center; gap: 5px; padding-right: 5px } button.tag:hover { border-color: currentColor }
+button.tag { cursor: help } .tag:has(img) { display: inline-flex; align-items: center; gap: 5px; padding-right: 5px } .tag:hover { border-color: currentColor }
 .mods .tag img { width: 20px; height: 20px; margin: 0 }
-#tip { position: fixed; z-index: 2; display: grid; grid-template-columns: 40px 1fr; gap: 12px; width: max-content; max-width: min(340px, calc(100vw - 16px)); padding: 12px 14px; pointer-events: none;
+#tip { position: fixed; z-index: 2; display: grid; grid-auto-flow: column; gap: 12px; width: max-content; max-width: min(340px, calc(100vw - 16px)); padding: 12px 14px; pointer-events: none;
   border: 1px solid #ffffff2e; border-radius: 12px; background: #1b1613f5; box-shadow: 0 12px 32px #000b; font-size: 14px }
-#tip p { margin: 2px 0 0; color: var(--mod) }
+#tip strong { text-transform: capitalize } #tip p { margin: 2px 0 0; color: var(--mod) }
 .mods details { border-bottom: 1px solid #26221e }
 .mods summary { display: grid; grid-template-columns: 1fr auto; gap: 14px; padding: 9px 6px; cursor: pointer; color: var(--mod); white-space: pre-line }
 .mods summary:hover { background: #1e1a17 }
@@ -203,4 +204,26 @@ footer { margin-top: 28px; font-size: 13px; color: var(--muted) } footer p { mar
   #menu .home { font-size: 18px; margin: 0 } .panel { left: 0; right: 0 } .panel a { min-height: 46px }
   #filters { flex: 1 1 100%; min-width: 0 } #filters select { flex: 1 1 130px; min-width: 0; max-width: 100%; overflow: hidden }
   h1 { font-size: 24px }
+}
+
+/* Animazioni brevi, solo in risposta a un'azione, e solo se il sistema non chiede di ridurle */
+@media (prefers-reduced-motion: no-preference) {
+  :root { --out: cubic-bezier(.22, 1, .36, 1); interpolate-size: allow-keywords }
+  a, button, summary, select { transition: background-color .15s, border-color .15s, color .15s, scale .15s }
+  .chips button:active, .sorting button:active, #more:active, .tag:active { scale: .96 }
+  .tiles img, .items img { transition: scale .2s var(--out) } .tiles a:hover img, .items button:hover img { scale: 1.1 }
+  @keyframes drop { from { opacity: 0; translate: 0 -8px } }
+  #menu [open] > .panel, .limits[open] > div { animation: drop .2s var(--out) }
+  #tip { transition: opacity .14s, translate .14s var(--out), display .14s allow-discrete }
+  #tip[hidden] { opacity: 0; translate: 0 4px }
+  @starting-style { #tip { opacity: 0; translate: 0 4px } }
+  :is(.mods details, .levels)::details-content { block-size: 0; overflow: clip; opacity: 0; transition: block-size .24s var(--out), opacity .24s, content-visibility .24s allow-discrete }
+  :is(.mods details, .levels)[open]::details-content { block-size: auto; opacity: 1 }
+  ::picker(select) { opacity: 0; translate: 0 -8px; transition: opacity .16s, translate .16s var(--out), overlay .16s allow-discrete, display .16s allow-discrete }
+  select:open::picker(select) { opacity: 1; translate: 0 }
+  @starting-style { select:open::picker(select) { opacity: 0; translate: 0 -8px } }
+  dialog, dialog::backdrop { transition: opacity .2s, scale .2s cubic-bezier(.22, 1, .36, 1), overlay .2s allow-discrete, display .2s allow-discrete; opacity: 0 }
+  dialog { scale: .96 }
+  dialog[open], dialog[open]::backdrop { opacity: 1; scale: 1 }
+  @starting-style { dialog[open], dialog[open]::backdrop { opacity: 0 } dialog[open] { scale: .96 } }
 }

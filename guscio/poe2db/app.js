@@ -18,19 +18,12 @@ const GROUPS = {
   Accessori: ['Amulets', 'Rings', 'Belts', 'Jewels', 'Charms', 'Life Flasks', 'Mana Flasks'],
   Gemme: ['Skill Gems', 'Support Gems'],
 }
-// Le voci del menu, nell'ordine di PoE2DB: indirizzo, nome, oggetto da cui prendere l'icona, pagina su PoE2DB
+// Le voci del menu, come su PoE2DB ma con Modifiers accanto a Item: indirizzo, nome, oggetto da cui prendere l'icona, pagina su PoE2DB
 const MENU = {
   Item: [
     ['items', 'Items', 'Dualstring Bow', 'Items'],
     ['unique', 'Unique', 'Headhunter', 'Unique_item'],
     ['reforging-bench', 'Reforging Bench', 'Orb of Chance', 'Reforging_Bench'],
-  ],
-  Gem: [
-    ['gem', 'Gem', 'Fireball', 'Gem'],
-    ['skill-gems', 'Skill Gems', 'Boneshatter', 'Skill_Gems'],
-    ['support-gems', 'Support Gems', 'Controlled Destruction', 'Support_Gems'],
-    ['spirit-gems', 'Spirit Gems', 'Herald of Ice', 'Spirit_Gems'],
-    ['lineage-supports', 'Lineage Supports', "Amanamu's Tithe", 'Lineage_Supports'],
   ],
   Modifiers: [
     ['modifiers', 'Modifiers', 'Exalted Orb', 'Modifiers'],
@@ -38,6 +31,13 @@ const MENU = {
     ['desecrated', 'Desecrated Modifiers', 'Preserved Rib', 'Desecrated_Modifiers'],
     ['crafting', 'Crafting', 'Chaos Orb', 'Crafting'],
     ['liquid-emotions', 'Liquid Emotions', 'Diluted Liquid Ire', 'Liquid_Emotions'],
+  ],
+  Gem: [
+    ['gem', 'Gem', 'Fireball', 'Gem'],
+    ['skill-gems', 'Skill Gems', 'Boneshatter', 'Skill_Gems'],
+    ['support-gems', 'Support Gems', 'Controlled Destruction', 'Support_Gems'],
+    ['spirit-gems', 'Spirit Gems', 'Herald of Ice', 'Spirit_Gems'],
+    ['lineage-supports', 'Lineage Supports', "Amanamu's Tithe", 'Lineage_Supports'],
   ],
   Quest: [
     ['quest', 'Quest', 'Simulacrum', 'Quest'],
@@ -130,12 +130,17 @@ function page({ title, parent, source, tabs = [], filters = [], refine = [], pla
   document.body.classList.remove('tree')
   draw = show
   refresh()
+  enter($('main'))
 }
 function refresh() {
   hideTip()
   shown = PAGE
   draw(words())
 }
+// Entrata breve quando cambia il contenuto, non a ogni lettera della ricerca
+const enter = (node) =>
+  matchMedia('(prefers-reduced-motion: reduce)').matches ||
+  node.animate({ opacity: [0, 1], translate: ['0 8px', '0 0'] }, { duration: 220, easing: 'cubic-bezier(.22, 1, .36, 1)' })
 const say = (text) => ($('#count').textContent = text)
 const results = (className, ...nodes) => {
   $('#results').className = className
@@ -263,8 +268,8 @@ function catalystsFor(category) {
 const tip = el('div', { id: 'tip', role: 'tooltip', hidden: true })
 document.body.append(tip)
 const hideTip = () => (tip.hidden = true)
-function showTip(node, item) {
-  tip.replaceChildren(icon(item, 40), el('div', {}, el('strong', { className: 'currency', textContent: item.n }), ...item.m.map((text) => el('p', { textContent: text }))))
+function showTip(node, title, lines, item) {
+  tip.replaceChildren(item ? icon(item, 40) : '', el('div', {}, el('strong', { className: item ? 'currency' : '', textContent: title }), ...lines.map((text) => el('p', { textContent: text }))))
   tip.hidden = false
   const at = node.getBoundingClientRect()
   tip.style.left = Math.max(8, Math.min(at.left, document.documentElement.clientWidth - tip.offsetWidth - 8)) + 'px'
@@ -273,22 +278,28 @@ function showTip(node, item) {
 addEventListener('scroll', hideTip, { passive: true })
 addEventListener('keydown', (event) => event.key === 'Escape' && hideTip())
 
-function tagCapsule(tag, item) {
-  const props = { className: 'tag ' + tag, textContent: tag.replace('_mod', '').replace('_', ' ') }
-  if (!item) return el('i', props)
-  const show = () => showTip(node, item)
+// Ogni etichetta spiega il suo catalyst al passaggio del mouse o al tocco; l'icona c'è solo dove il catalyst si può usare
+function tagCapsule(tag, item, usable, category, art) {
+  const name = tag.replace('_mod', '').replace('_', ' ')
+  const show = () =>
+    item
+      ? showTip(node, item.n, usable ? item.m : [item.m[0], `Non si può usare su ${category}.`], item)
+      : showTip(node, name, [tag.endsWith('_mod') ? 'Modificatore Desecrated di questo Abyssal Lich.' : 'Nessun catalyst potenzia questa etichetta.'])
   // Dopo un tocco il browser può simulare l'uscita del mouse: resta finché l'etichetta è attiva
   const leave = () => node !== document.activeElement && hideTip()
-  const node = el('button', { ...props, type: 'button', onmouseenter: show, onfocus: show, onclick: show, onmouseleave: leave, onblur: hideTip }, icon(item, 20))
+  const node = el('button', { className: 'tag ' + tag, textContent: name, type: 'button', onmouseenter: show, onfocus: show, onclick: show, onmouseleave: leave, onblur: hideTip }, art && icon(item, 20))
+  // Col tasto Tab ci si ferma solo sulle etichette con l'icona
+  if (!art) node.tabIndex = -1
   node.setAttribute('aria-describedby', 'tip')
   return node
 }
 
-const modRow = ({ r: tiers, g = '' }, catalysts) => {
+const modRow = ({ r: tiers, g = '' }, catalysts, known, category) => {
   const count = tiers.length === 1 ? `livello ${tiers[0][0]}` : `${tiers.length} tier · livello ${tiers[0][0]}`
   const names = g.split(' ').filter(Boolean)
-  // Un catalyst vale per più etichette della stessa riga: si vede solo sulla prima
-  const tags = names.map((tag, n) => tagCapsule(tag, names.findIndex((other) => catalysts[other] === catalysts[tag]) === n && catalysts[tag]))
+  // Un catalyst vale per più etichette della stessa riga: l'icona si vede solo sulla prima
+  const first = (tag, n) => catalysts[tag] && names.findIndex((other) => catalysts[other] === catalysts[tag]) === n
+  const tags = names.map((tag, n) => tagCapsule(tag, catalysts[tag] ?? known[tag], !!catalysts[tag], category, first(tag, n)))
   return el(
     'details',
     {},
@@ -304,7 +315,8 @@ const affixes = (title, groups = [], row) =>
 function showMods(pool, all, only, pick, bases) {
   const types = {}
   const catalysts = catalystsFor(pool.c)
-  const row = (group) => modRow(group, catalysts)
+  const known = catalystsFor('Rings')
+  const row = (group) => modRow(group, catalysts, known, pool.c)
   let total = 0
   for (const [title, kind, ids] of pool.s) {
     const groups = ids.map((id) => data.gruppi[id]).filter((group) => matches(group.search, all))
@@ -571,6 +583,7 @@ ROUTES.modifiers = (category, index) => {
         const pick = (title) => {
           modType.title = title
           refresh()
+          enter($('#results'))
         }
         const bases = mine.length > 1 ? [chips('Attributi o base', mine.map((entry) => [entry.id, entry.l || 'Tutti']), pool.id, (id) => (location.hash = link(mine.find((entry) => entry.id === id))))] : []
         return showMods(pool, all, modType.title, pick, bases)
