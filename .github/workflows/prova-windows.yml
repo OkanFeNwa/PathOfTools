@@ -34,10 +34,20 @@ jobs:
           Rename-Item 'C:\Program Files\Git\cmd\git.exe' git-nascosto.exe
           if (Test-Path 'C:\Program Files\nodejs\node.exe') { Rename-Item 'C:\Program Files\nodejs\node.exe' node-nascosto.exe }
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          # Il runner è amministratore: WebView2 potrebbe ignorare la variabile, non la policy
           $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'
+          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item $policy -Force | Out-Null
+          Set-ItemProperty $policy pathoftools.exe '--remote-debugging-port=9333'
           Start-Process ..\..\src-tauri\target\release\pathoftools.exe
           .\prova-node.exe prova.mjs
           $esito = $LASTEXITCODE
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $schermo = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $foto = [System.Drawing.Bitmap]::new($schermo.Width, $schermo.Height)
+          [System.Drawing.Graphics]::FromImage($foto).CopyFromScreen(0, 0, 0, 0, $foto.Size)
+          $foto.Save("$PWD\desktop.png")
+          Get-CimInstance Win32_Process -Filter "Name='pathoftools.exe' OR Name='msedgewebview2.exe'" | ForEach-Object { "$($_.Name) $($_.CommandLine)" }
           # Serve ancora ai passi finali di GitHub
           Rename-Item 'C:\Program Files\Git\cmd\git-nascosto.exe' git.exe
           exit $esito
