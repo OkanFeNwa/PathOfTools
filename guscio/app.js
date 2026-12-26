@@ -8,8 +8,6 @@ function openTool(id) {
     if (active) button.setAttribute('aria-current', 'page')
     else button.removeAttribute('aria-current')
     tool.hidden = !active
-    // Il database si carica solo quando serve
-    if (active && !tool.src) tool.src = id + '/index.html'
     if (active) tool.focus()
   }
 }
@@ -231,7 +229,7 @@ function buildSettings() {
     gear.title = news.length ? 'Impostazioni · aggiornamento disponibile' : 'Impostazioni'
     gear.setAttribute('aria-label', gear.title)
     setBusy(false)
-    const open = [document, frame.contentDocument].some((page) => page.querySelector('dialog[open]'))
+    const open = [document, ...[...document.querySelectorAll('iframe')].map((tool) => tool.contentDocument)].some((page) => page.querySelector('dialog[open]'))
     if (atStart && news.length && !open) proposal.showModal()
   }
 

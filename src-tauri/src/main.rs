@@ -2,6 +2,7 @@
 
 mod app_update;
 mod keys;
+mod position;
 mod solver;
 
 use std::{
@@ -17,8 +18,7 @@ use std::{
 
 use image::{DynamicImage, ImageFormat};
 use serde_json::json;
-use tauri::{AppHandle, Manager, State, WebviewWindow, WebviewWindowBuilder, ipc::Response, webview::NewWindowResponse};
-use tauri_plugin_window_state::StateFlags;
+use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindow, WebviewWindowBuilder, WindowEvent, ipc::Response, webview::NewWindowResponse};
 use xcap::{Monitor, Window};
 
 const GAME: &str = "Path of Exile 2";
@@ -141,14 +141,9 @@ fn main() {
         // Due copie aperte si sovrascriverebbero il tempio salvato
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(&panel(app))))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .plugin(
-            tauri_plugin_window_state::Builder::new()
-                .with_filename("finestra.json")
-                .with_state_flags(StateFlags::POSITION | StateFlags::SIZE)
-                .build(),
-        )
         .manage(Shot(Mutex::default()))
         .manage(Busy(Mutex::default()))
+        .manage(position::Position::default())
         // Stesso indirizzo dei file incorporati da Tauri, così il tempio salvato resta valido
         .register_uri_scheme_protocol("tauri", |context, request| solver::serve(context.app_handle(), &request))
         .invoke_handler(tauri::generate_handler![
@@ -170,10 +165,12 @@ fn main() {
             app.manage(keys);
             let hello = json!(hello);
             let script = format!("window.overlayHello = {hello}");
-            WebviewWindowBuilder::new(app, "main", Default::default())
+            let window = WebviewWindowBuilder::new(app, "main", Default::default())
                 .title("PathOfTools")
                 .inner_size(1330.0, 900.0)
                 .min_inner_size(340.0, 400.0)
+                // Appare quando è già al suo posto
+                .visible(false)
                 // Lascia al solver il trascinamento degli screenshot
                 .disable_drag_drop_handler()
                 .initialization_script(script)
@@ -187,6 +184,15 @@ fn main() {
                     NewWindowResponse::Deny
                 })
                 .build()?;
+            let _ = position::restore(&window);
+            let tracked = window.clone();
+            window.on_window_event(move |event| {
+                if let WindowEvent::Moved(_) | WindowEvent::Resized(_) = event {
+                    let _ = position::track(&tracked);
+                }
+            });
+            window.show()?;
+            let _ = position::track(&window);
             let handle = app.handle().clone();
             thread::spawn(move || {
                 let script = match solver::prepare() {
@@ -198,6 +204,11 @@ fn main() {
             });
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("avvio di PathOfTools non riuscito");
+        .build(tauri::generate_context!())
+        .expect("avvio di PathOfTools non riuscito")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                position::save(app);
+            }
+        });
 }

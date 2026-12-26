@@ -25,6 +25,9 @@ const run = (expression) =>
 
 await run(`const solver = () => document.querySelector('#temple').contentDocument; 1`)
 shot('1-avvio')
+assert.equal(await run(`document.querySelector('iframe:not([hidden])').id`), 'poe2db')
+await run(`document.querySelector('[data-tool=temple]').click(); 1`)
+await wait(1000)
 assert.match(await run('solver().body.innerText'), /1 \/ 81/)
 
 // Il pulsante di caricamento apre davvero il selettore di Android

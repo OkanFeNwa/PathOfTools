@@ -31,6 +31,9 @@ const shot = async (name) => writeFileSync(name + '.png', Buffer.from((await sen
 
 await wait(8000)
 await shot('1-avvio')
+assert.equal(await run(`document.querySelector('iframe:not([hidden])').id`), 'poe2db')
+await run(`document.querySelector('[data-tool=temple]').click(); 1`)
+await wait(1000)
 assert.match(await run(`document.querySelector('#temple').contentDocument.body.innerText`), /1 \/ 81/)
 assert.equal(await run(`document.querySelector('#temple').classList.contains('ready')`), true)
 await run(`document.querySelector('dialog[open]')?.close(); document.querySelector('#overlay-gear').click(); 1`)
