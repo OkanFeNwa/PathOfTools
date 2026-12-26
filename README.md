@@ -76,7 +76,7 @@ Path of Exile, i suoi nomi, testi, immagini e dati sono di [Grinding Gear Games]
 | App Android e suo aggiornamento | `android/` |
 | Pagine del database | `guscio/poe2db/` |
 | Dati del database | `strumenti/genera-poe2db.py`, `strumenti/sezioni.py` |
-| Correzioni al solver | `correzioni.patch` |
+| Correzioni al solver, vuoto se l'autore le ha già accettate tutte | `correzioni.patch` |
 
 La pagina dell'app è `guscio/index.html`; il solver sta in un iframe sotto `temple/`.
 

@@ -361,7 +361,7 @@ ROUTES['reforging-bench'] = () =>
 // Tutti gli indirizzi vanno anche in LINKS, in main.rs e MainActivity.java, o l'app non li apre
 const CREDITS = [
   ['Path of Exile 2', 'Nomi, testi, immagini e dati del gioco sono di Grinding Gear Games. PathOfTools è un progetto di appassionati, non affiliato né approvato da Grinding Gear Games.'],
-  ['A Temple Solver', 'Il Temple Solver è di HonorCodes, con licenza MPL-2.0. Qui ha sopra le nostre correzioni, pubblicate con la stessa licenza.', 'https://github.com/HonorCodes/a-temple-solver'],
+  ['A Temple Solver', 'Il Temple Solver è di HonorCodes, con licenza MPL-2.0. Le correzioni che gli proponiamo hanno la stessa licenza.', 'https://github.com/HonorCodes/a-temple-solver'],
   ['RePoE', 'Oggetti, gemme, modificatori, keyword, aree, ascendancy, atlante e quasi tutte le icone. Licenza MIT.', 'https://github.com/repoe-fork/repoe-fork'],
   ['Path of Building', 'Unici, albero delle passive con le sue icone, mappe e Liquid Emotions. Licenza MIT.', 'https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2'],
   ['poe2-data', 'A quali equipaggiamenti si applicano Essence e Alloy: dati di gioco estratti da JASYTIONLINE.', 'https://github.com/JASYTIONLINE/poe2-data-1.0.0.5.3'],
