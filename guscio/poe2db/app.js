@@ -319,7 +319,7 @@ function showMods(pool, all, only, pick, bases) {
   const row = (group) => modRow(group, catalysts, known, pool.c)
   let total = 0
   for (const [title, kind, ids] of pool.s) {
-    const groups = ids.map((id) => data.gruppi[id]).filter((group) => matches(group.search, all))
+    const groups = groupsOf(ids).filter((group) => matches(group.search, all))
     // Il tipo scelto resta visibile anche se la ricerca lo svuota
     if (!groups.length && title !== only) continue
     const type = (types[title] ??= { count: 0 })
@@ -559,18 +559,42 @@ ROUTES.unique = (kind = 'weapon') => {
   })
 }
 
+const groupsOf = (ids) => ids.map((id) => (typeof id === 'number' ? data.gruppi[id] : id))
+const searchable = (group) => [group.g?.replaceAll('_', ' '), ...group.r.flat()].join('\n').toLowerCase()
+
+// Tutti i modificatori di una tipologia, come su PoE2DB: le basi diverse messe insieme, con i tier dello stesso modificatore in una riga sola
+function wholeType(pools) {
+  if (pools.length === 1) return pools[0]
+  const sections = new Map()
+  for (const pool of pools)
+    for (const [title, kind, ids] of pool.s) {
+      const rows = sections.get(title + '|' + kind) ?? new Map()
+      sections.set(title + '|' + kind, rows)
+      for (const group of groupsOf(ids)) {
+        // Come tier_title in genera-poe2db.py
+        const name = group.r[0][2].replace(/\(?-?\d+(?:\.\d+)?(?:-+\d+(?:\.\d+)?\))?/g, '#')
+        const same = rows.get(name)
+        if (!same) rows.set(name, group)
+        else if (same !== group) {
+          const tiers = new Map([...same.r, ...group.r].map((tier) => [JSON.stringify(tier), tier]))
+          const merged = { ...same, r: [...tiers.values()].sort((a, b) => b[0] - a[0]) }
+          rows.set(name, { ...merged, search: searchable(merged) })
+        }
+      }
+    }
+  const best = pools.reduce((a, b) => (b.v > a.v ? b : a))
+  return { ...best, id: '', l: '', s: [...sections].map(([key, rows]) => [...key.split('|'), [...rows.values()]]) }
+}
+
 // Resta passando da un attributo all'altro dello stesso equipaggiamento
 let modType = {}
 
 ROUTES.modifiers = (category, index) => {
   const pools = data.equip.map((pool, id) => ({ ...pool, id }))
-  // Prima il gruppo della base migliore: nelle altre staffe e bacchette esce un solo elemento
-  const best = (all) => all.reduce((a, b) => (b.v > a.v ? b : a))
-  const all = pools.filter((pool) => pool.c === category)
-  const mine = all.length ? [...new Set([best(all), ...all])] : []
-  const pool = mine.find((pool) => pool.id === Number(index)) ?? mine[0]
+  const mine = pools.filter((pool) => pool.c === category)
+  const pool = mine.find((pool) => String(pool.id) === index) ?? (mine.length ? wholeType(mine) : undefined)
   if (pool && (modType.category !== category || !pool.s.some(([title]) => title === modType.title))) modType = { category, title: '' }
-  const link = (pool) => `modifiers/${encodeURIComponent(pool.c)}/${pool.id}`
+  const link = (pool) => `modifiers/${encodeURIComponent(pool.c)}` + (pool.id === '' ? '' : '/' + pool.id)
   // Le armature e i gioielli cambiano modificatori con l'attributo richiesto: ognuno ha il suo riquadro, come su PoE2DB
   const split = (name) => /^(Helmets|Body Armours|Gloves|Boots|Jewels)$/.test(name)
   const count = (pool) => `${pool.s.reduce((sum, [, , ids]) => sum + ids.length, 0)} modificatori`
@@ -588,7 +612,7 @@ ROUTES.modifiers = (category, index) => {
           refresh()
           enter($('#results'))
         }
-        const bases = mine.length > 1 ? [chips('Attributi o base', mine.map((entry) => [entry.id, entry.l || 'Tutti']), pool.id, (id) => (location.hash = link(mine.find((entry) => entry.id === id))))] : []
+        const bases = mine.length > 1 ? [chips('Attributi o base', [['', 'Tutti'], ...mine.map((entry) => [entry.id, entry.l])], pool.id, (id) => (location.hash = link({ c: category, id })))] : []
         return showMods(pool, all, modType.title, pick, bases)
       }
       const found = pools.filter((entry) => matches(`${entry.c} ${entry.l}`.toLowerCase(), all))
@@ -605,8 +629,8 @@ ROUTES.modifiers = (category, index) => {
                 ...names
                   .filter((name) => !split(name))
                   .map((name) => {
-                    const first = best(found.filter((entry) => entry.c === name))
-                    return tile(`modifiers/${encodeURIComponent(name)}`, name, count(first), first)
+                    const whole = wholeType(pools.filter((entry) => entry.c === name))
+                    return tile(`modifiers/${encodeURIComponent(name)}`, name, count(whole), whole)
                   }),
               ),
             ),
@@ -680,7 +704,7 @@ async function start() {
     if (item.r === 'normal' && byName.get(item.n) !== item) item.twin = byName.get(item.n).twin = true
     item.search = [item.n, item.b, item.c, ...(item.x ?? []), ...(item.m ?? [])].join('\n').toLowerCase()
   }
-  for (const group of data.gruppi) group.search = [group.g?.replaceAll('_', ' '), ...group.r.flat()].join('\n').toLowerCase()
+  for (const group of data.gruppi) group.search = searchable(group)
   $('#version').textContent = 'Versione del gioco: ' + data.versione
   buildMenu()
   $('#search').addEventListener('input', refresh)
