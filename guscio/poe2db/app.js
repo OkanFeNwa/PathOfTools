@@ -564,7 +564,10 @@ let modType = {}
 
 ROUTES.modifiers = (category, index) => {
   const pools = data.equip.map((pool, id) => ({ ...pool, id }))
-  const mine = pools.filter((pool) => pool.c === category)
+  // Prima il gruppo della base migliore: nelle altre staffe e bacchette esce un solo elemento
+  const best = (all) => all.reduce((a, b) => (b.v > a.v ? b : a))
+  const all = pools.filter((pool) => pool.c === category)
+  const mine = all.length ? [...new Set([best(all), ...all])] : []
   const pool = mine.find((pool) => pool.id === Number(index)) ?? mine[0]
   if (pool && (modType.category !== category || !pool.s.some(([title]) => title === modType.title))) modType = { category, title: '' }
   const link = (pool) => `modifiers/${encodeURIComponent(pool.c)}/${pool.id}`
@@ -602,9 +605,8 @@ ROUTES.modifiers = (category, index) => {
                 ...names
                   .filter((name) => !split(name))
                   .map((name) => {
-                    const all = found.filter((entry) => entry.c === name)
-                    const best = all.reduce((a, b) => (b.v > a.v ? b : a))
-                    return tile(`modifiers/${encodeURIComponent(name)}`, name, count(all[0]), best)
+                    const first = best(found.filter((entry) => entry.c === name))
+                    return tile(`modifiers/${encodeURIComponent(name)}`, name, count(first), first)
                   }),
               ),
             ),
