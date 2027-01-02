@@ -73,8 +73,11 @@ pub fn serve(app: &AppHandle, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
         Some(file) => (&*format!("temple/{file}"), TRIAL),
         None => (path, "solver"),
     };
-    let response = |mime: &str| {
-        Response::builder().header(header::CONTENT_TYPE, mime).header(header::CACHE_CONTROL, "no-store")
+    let response = |mime: &str, policy: &str| {
+        Response::builder()
+            .header(header::CONTENT_TYPE, mime)
+            .header(header::CACHE_CONTROL, "no-store")
+            .header(header::CONTENT_SECURITY_POLICY, policy)
     };
     let disk = Some(crate::folder().join(folder)).filter(|solver| updatable() && solver.join("index.html").is_file());
     let body = find(path, disk.as_deref(), |path| {
@@ -94,9 +97,9 @@ pub fn serve(app: &AppHandle, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     };
     if let Some(body) = body {
         let (body, policy) = if path == "temple/index.html" { allow_scripts(&body) } else { (body, POLICY.into()) };
-        response(mime).header(header::CONTENT_SECURITY_POLICY, policy).body(body)
+        response(mime, &policy).body(body)
     } else if path == "temple/index.html" {
-        response(mime).header(header::CONTENT_SECURITY_POLICY, POLICY).body(
+        response(mime, POLICY).body(
             format!(
                 "<meta charset=utf-8><meta http-equiv=refresh content=1><title>Temple Solver</title>\
                  <body style='background:#231c17;color:#f3d795;font:18px system-ui;padding:15vh 10vw'>{}",
@@ -105,7 +108,7 @@ pub fn serve(app: &AppHandle, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
             .into(),
         )
     } else {
-        response(mime).status(StatusCode::NOT_FOUND).body(Vec::new())
+        response(mime, POLICY).status(StatusCode::NOT_FOUND).body(Vec::new())
     }
     .expect("intestazioni costanti")
 }

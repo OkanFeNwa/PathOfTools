@@ -107,7 +107,7 @@ public class MainActivity extends Activity {
             return new WebResourceResponse(type, type.startsWith("text/") ? "utf-8" : null, 200, "OK", HEADERS,
                     getAssets().open(path.substring(1)));
         } catch (IOException e) {
-            return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", Map.of(),
+            return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", HEADERS,
                     new ByteArrayInputStream(new byte[0]));
         }
     }
