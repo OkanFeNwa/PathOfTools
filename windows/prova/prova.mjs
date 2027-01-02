@@ -38,7 +38,7 @@ assert.match(await run(`document.querySelector('#temple').contentDocument.body.i
 assert.equal(await run(`document.querySelector('#temple').classList.contains('ready')`), true)
 
 // Anche un file che non esiste porta la regola di sicurezza
-assert.match(await run(`fetch('/temple/manca.mjs').then((r) => r.status + ' ' + r.headers.get('content-security-policy'))`), /^404 default-src 'self'/)
+assert.match(await run(`await fetch('/temple/manca.mjs').then((r) => r.status + ' ' + r.headers.get('content-security-policy'))`), /^404 default-src 'self'/)
 await run(`document.querySelector('dialog[open]')?.close(); document.querySelector('#overlay-gear').click(); 1`)
 await wait(1500)
 await run(`document.querySelector('[data-update="check"]').click(); 1`)

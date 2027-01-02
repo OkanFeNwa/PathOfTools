@@ -31,7 +31,7 @@ await wait(1000)
 assert.match(await run('solver().body.innerText'), /1 \/ 81/)
 
 // Anche un file che non esiste porta la regola di sicurezza
-assert.match(await run(`fetch('/temple/manca.mjs').then((r) => r.status + ' ' + r.headers.get('content-security-policy'))`), /^404 default-src 'self'/)
+assert.match(await run(`await fetch('/temple/manca.mjs').then((r) => r.status + ' ' + r.headers.get('content-security-policy'))`), /^404 default-src 'self'/)
 
 // Il pulsante di caricamento apre davvero il selettore di Android
 await run(`solver().querySelector('[data-act="capture"]').click(); await new Promise(r => setTimeout(r, 1500)); 1`)
