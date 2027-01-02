@@ -25,7 +25,8 @@ Solver, tasti e tempio salvato stanno in `%LOCALAPPDATA%\local.pathoftools.templ
 
 All'avvio l'app controlla se c'è una versione nuova e propone di installarla, senza account. Il solver è incluso e si aggiorna con lei.
 Con [Git](https://git-scm.com) e [Node.js](https://nodejs.org) installati, l'app tiene invece una sua copia del solver, che si aggiorna
-appena l'autore pubblica una novità. La nuova versione viene attivata solo se i suoi test passano con le nostre correzioni.
+appena l'autore pubblica una novità. La nuova versione viene attivata solo se i suoi test passano con le nostre correzioni
+e la sua pagina si apre nell'app.
 
 L'exe non ha una firma digitale a pagamento: al primo avvio Windows può mostrare un avviso di SmartScreen.
 

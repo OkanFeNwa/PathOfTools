@@ -233,6 +233,19 @@ function buildSettings() {
     if (atStart && news.length && !open) proposal.showModal()
   }
 
+  // La versione nuova del solver si apre di nascosto: si attiva solo se disegna la sua pagina
+  async function solverOpens() {
+    const trial = Object.assign(document.createElement('iframe'), { src: 'prova/index.html', hidden: true })
+    document.body.append(trial)
+    let opens = false
+    for (let i = 0; i < 100 && !opens; i++) {
+      await new Promise((r) => setTimeout(r, 200))
+      opens = !!trial.contentDocument?.querySelector('#app button')
+    }
+    trial.remove()
+    return opens
+  }
+
   async function installUpdates() {
     setBusy(true)
     try {
@@ -240,7 +253,11 @@ function buildSettings() {
       if (solverNews) {
         setStatus('Provo e installo il nuovo solver…')
         try {
-          done = await overlay.invoke('update_install', { dropFixes })
+          done = await overlay.invoke('update_prepare', { dropFixes })
+          if (done) {
+            if (!(await solverOpens())) throw 'Il nuovo solver non si apre in questa versione dell’app: resta quello attuale.'
+            await overlay.invoke('update_activate')
+          }
         } catch (message) {
           // L'app nuova porta correzioni aggiornate e al riavvio riprova da sola
           if (!newApp) throw message
@@ -302,8 +319,13 @@ function buildPhoneSettings() {
 
 function dressSolver() {
   const page = frame.contentDocument
-  const label = page.querySelector('[data-act="capture"] span')
-  if (label) label.textContent = 'Paste or upload image'
+  // Il solver crea i suoi pulsanti dopo il caricamento della pagina
+  const rename = () => {
+    const label = page.querySelector('[data-act="capture"] span')
+    if (label) label.textContent = 'Paste or upload image'
+    else if (frame.contentDocument === page) setTimeout(rename, 100)
+  }
+  rename()
   const theme = page.createElement('link')
   theme.rel = 'stylesheet'
   theme.href = '/temple.css'

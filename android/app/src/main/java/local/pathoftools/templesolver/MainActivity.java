@@ -15,8 +15,11 @@ import android.webkit.WebViewClient;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.Scanner;
 import java.util.Set;
+import java.util.UUID;
 
 /** Mostra gli strumenti inclusi nell'APK. Le pagine non vanno in rete: Internet serve solo a Updater. */
 public class MainActivity extends Activity {
@@ -28,8 +31,9 @@ public class MainActivity extends Activity {
             "webp", "image/webp", "png", "image/png", "jpg", "image/jpeg");
 
     // Come su Windows (solver.rs): le pagine non possono inviare nulla in rete
-    private static final Map<String, String> HEADERS = Map.of("Content-Security-Policy",
-            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; form-action 'none'; base-uri 'none'");
+    private static final String POLICY =
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; form-action 'none'; base-uri 'none'";
+    private static final Map<String, String> HEADERS = Map.of("Content-Security-Policy", POLICY);
     // Gli unici collegamenti esterni, come LINKS in main.rs: questi e le pagine di PoE2DB
     private static final Set<String> LINKS = Set.of(
             "https://github.com/HonorCodes/a-temple-solver",
@@ -67,7 +71,7 @@ public class MainActivity extends Activity {
                 if (HOST.equals(request.getUrl().getHost())) return false;
                 String url = request.getUrl().toString();
                 if (url.equals("pathoftools:aggiorna")) Updater.check(MainActivity.this, true);
-                if (url.startsWith("https://poe2db.tw/") || LINKS.contains(url))
+                if (url.startsWith("https://poe2db.tw/") || LINKS.contains(url.split("#")[0]))
                     open(new Intent(Intent.ACTION_VIEW, request.getUrl()));
                 return true;
             }
@@ -99,11 +103,22 @@ public class MainActivity extends Activity {
                     new ByteArrayInputStream(BuildConfig.VERSION_NAME.getBytes()));
         String type = TYPES.getOrDefault(path.substring(path.lastIndexOf('.') + 1), "application/octet-stream");
         try {
+            if (path.equals("/temple/index.html")) return solverPage();
             return new WebResourceResponse(type, type.startsWith("text/") ? "utf-8" : null, 200, "OK", HEADERS,
                     getAssets().open(path.substring(1)));
         } catch (IOException e) {
             return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", Map.of(),
                     new ByteArrayInputStream(new byte[0]));
+        }
+    }
+
+    /** La pagina del solver contiene script suoi: un codice nuovo a ogni apertura permette solo quelli. */
+    private WebResourceResponse solverPage() throws IOException {
+        String code = UUID.randomUUID().toString();
+        try (Scanner page = new Scanner(getAssets().open("temple/index.html"), "utf-8").useDelimiter("\\A")) {
+            return new WebResourceResponse("text/html", "utf-8", 200, "OK",
+                    Map.of("Content-Security-Policy", POLICY + "; script-src 'self' 'nonce-" + code + "'"),
+                    new ByteArrayInputStream(page.next().replace("<script", "<script nonce=\"" + code + "\"").getBytes(StandardCharsets.UTF_8)));
         }
     }
 

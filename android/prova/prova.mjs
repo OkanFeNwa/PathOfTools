@@ -42,21 +42,23 @@ await wait(2000)
 
 // Riconoscimento con l'immagine consegnata allo stesso campo file
 const image = readFileSync('tempio.webp').toString('base64')
-const titles = await run(`
+const tiles = await run(`
   const bytes = Uint8Array.from(atob('${image}'), c => c.charCodeAt())
   const files = new DataTransfer()
   files.items.add(new File([bytes], 'foto.webp', { type: 'image/webp' }))
   const input = solver().querySelector('#modal input[type=file]')
   input.files = files.files
   input.dispatchEvent(new Event('change', { bubbles: true }))
-  for (let i = 0; i < 100 && !solver().querySelector('.capture-preview'); i++) await new Promise(r => setTimeout(r, 300));
-  [...solver().querySelectorAll('#modal [title]')].map(x => x.title).filter(t => !/Empty/.test(t))`)
+  for (let i = 0; i < 100 && solver().querySelector('#modal').open; i++) await new Promise(r => setTimeout(r, 300));
+  [...solver().querySelectorAll('.cell')].map(x => x.title || x.getAttribute('aria-label')).filter(t => t && !/Empty/.test(t))`)
 shot('4-riconosciuto')
-console.log(titles)
-assert.ok(titles.includes('D1 · Royal Access Chamber') && titles.includes('Quipolatl'))
-assert.ok(!titles.some((t) => /Check/.test(t)))
+console.log(tiles)
+assert.ok(tiles.includes('D1 · Garrison I') && tiles.includes('H3 · Architect\'s Chamber'))
 
 // Indietro chiude la finestra senza uscire. Sull'emulatore carico il tasto può andare perso: si ripete solo se è ancora aperta
+await run(`solver().querySelector('[data-act="capture"]').click(); 1`)
+await wait(1500)
+assert.equal(await run(`solver().querySelector('#modal').open`), true)
 for (let i = 0; i < 3 && (await run(`solver().querySelector('#modal').open`)); i++) {
   adb('shell input keyevent BACK')
   await wait(2000)

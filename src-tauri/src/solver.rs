@@ -3,9 +3,9 @@
 //! Qui la si gestisce e si servono i file: la cornice da guscio/, il solver sotto temple/.
 
 use std::{
-    collections::hash_map::DefaultHasher,
+    collections::hash_map::{DefaultHasher, RandomState},
     fs,
-    hash::{Hash, Hasher},
+    hash::{BuildHasher, Hash, Hasher},
     path::{Component, Path, PathBuf},
     process::Command,
     sync::{Mutex, OnceLock},
@@ -48,6 +48,13 @@ fn updatable() -> bool {
     *FOUND.get_or_init(|| git_program().and(node()).is_ok())
 }
 
+/// La pagina del solver contiene script suoi: un codice nuovo a ogni apertura permette solo quelli, come in MainActivity.java.
+fn allow_scripts(page: &[u8]) -> (Vec<u8>, String) {
+    let code = RandomState::new().build_hasher().finish();
+    let page = String::from_utf8_lossy(page).replace("<script", &format!("<script nonce=\"{code}\""));
+    (page.into(), format!("{POLICY}; script-src 'self' 'nonce-{code}'"))
+}
+
 /// Il file richiesto: il solver tutto dalla copia su disco, se c'è, altrimenti tutto dall'exe. Mai metà e metà.
 fn find(path: &str, disk: Option<&Path>, embedded: impl Fn(&str) -> Option<Vec<u8>>) -> Option<Vec<u8>> {
     match disk.filter(|_| path.starts_with("temple/")) {
@@ -61,13 +68,15 @@ pub fn serve(app: &AppHandle, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
         "" => "index.html",
         path => path,
     };
-    let response = |mime: &str| {
-        Response::builder()
-            .header(header::CONTENT_TYPE, mime)
-            .header(header::CACHE_CONTROL, "no-store")
-            .header(header::CONTENT_SECURITY_POLICY, POLICY)
+    // La copia di prova si apre da prova/, per vedere se funziona prima di attivarla
+    let (path, folder) = match path.strip_prefix("prova/") {
+        Some(file) => (&*format!("temple/{file}"), TRIAL),
+        None => (path, "solver"),
     };
-    let disk = Some(crate::folder().join("solver")).filter(|solver| updatable() && solver.join("index.html").is_file());
+    let response = |mime: &str| {
+        Response::builder().header(header::CONTENT_TYPE, mime).header(header::CACHE_CONTROL, "no-store")
+    };
+    let disk = Some(crate::folder().join(folder)).filter(|solver| updatable() && solver.join("index.html").is_file());
     let body = find(path, disk.as_deref(), |path| {
         Path::new(path).extension()?;
         app.asset_resolver().get(path.into()).map(|asset| asset.bytes)
@@ -84,9 +93,10 @@ pub fn serve(app: &AppHandle, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
         _ => "application/octet-stream",
     };
     if let Some(body) = body {
-        response(mime).body(body)
+        let (body, policy) = if path == "temple/index.html" { allow_scripts(&body) } else { (body, POLICY.into()) };
+        response(mime).header(header::CONTENT_SECURITY_POLICY, policy).body(body)
     } else if path == "temple/index.html" {
-        response(mime).body(
+        response(mime).header(header::CONTENT_SECURITY_POLICY, POLICY).body(
             format!(
                 "<meta charset=utf-8><meta http-equiv=refresh content=1><title>Temple Solver</title>\
                  <body style='background:#231c17;color:#f3d795;font:18px system-ui;padding:15vh 10vw'>{}",
@@ -224,38 +234,52 @@ pub fn prepare() -> Result<bool, String> {
     let wanted = crate::folder().join(WANTED);
     if let Ok(version) = fs::read_to_string(&wanted) {
         let _ = fs::remove_file(&wanted);
-        if matches!(install(&version, true), Ok(true)) {
+        if matches!(install(&version), Ok(true)) {
             return Ok(true);
         }
     }
     let base = git(&["merge-base", "HEAD", "@{upstream}"])?;
-    if !install(&base, true)? {
+    if !install(&base)? {
         // Riproverà con la prossima versione dell'app
         mark_fixes()?;
     }
     Ok(true)
 }
 
-/// Monta la versione indicata in una copia a parte e la attiva solo se i test passano.
+fn clean_trial() {
+    let _ = git(&["worktree", "remove", "--force", &format!("../{TRIAL}")]);
+}
+
+/// Monta la versione indicata in una copia a parte e ne esegue i test.
 /// Restituisce false se le correzioni non si applicano.
-fn install(version: &str, with_fixes: bool) -> Result<bool, String> {
-    let path = format!("../{TRIAL}");
-    let clean = || git(&["worktree", "remove", "--force", &path]);
-    let _ = clean();
-    git(&["worktree", "add", "--detach", &path, version])?;
+fn prepare_trial(version: &str, with_fixes: bool) -> Result<bool, String> {
+    clean_trial();
+    git(&["worktree", "add", "--detach", &format!("../{TRIAL}"), version])?;
     if with_fixes && !matches!(apply_fixes(TRIAL), Ok(true)) {
-        let _ = clean();
+        clean_trial();
         return Ok(false);
     }
-    let tested = test().and_then(|_| run_git(TRIAL, &["rev-parse", "HEAD"]));
-    let _ = clean();
-    let next = tested.map_err(|e| format!("La nuova versione non supera i test: resta quella attuale. {e}"))?;
+    test().inspect_err(|_| clean_trial()).map_err(|e| format!("La nuova versione non supera i test: resta quella attuale. {e}"))?;
+    Ok(true)
+}
+
+/// Passa alla versione della copia di prova.
+fn activate() -> Result<(), String> {
+    let next = run_git(TRIAL, &["rev-parse", "HEAD"])?;
+    clean_trial();
     git(&["branch", "--force", "precedente", "HEAD"])?;
     // --keep: se tocca file modificati a mano, git si ferma e non cambia nulla
     git(&["reset", "--keep", &next])
         .map_err(|e| format!("Aggiornamento non installato, niente è cambiato. {e}"))?;
-    mark_fixes()?;
-    Ok(true)
+    mark_fixes()
+}
+
+fn install(version: &str) -> Result<bool, String> {
+    let ready = prepare_trial(version, true)?;
+    if ready {
+        activate()?;
+    }
+    Ok(ready)
 }
 
 /// Versione installata e novità disponibili, dalla più recente.
@@ -275,23 +299,30 @@ pub fn update_check() -> Result<Value, String> {
     }))
 }
 
-/// Restituisce false se le nostre correzioni sono in conflitto; con drop_fixes installa senza.
+/// Prepara l'ultima versione in prova/: la pagina la apre e, se funziona, chiama update_activate.
+/// Restituisce false se le nostre correzioni sono in conflitto; con drop_fixes si usa senza.
 #[tauri::command(async)]
-pub fn update_install(drop_fixes: bool) -> Result<bool, String> {
+pub fn update_prepare(drop_fixes: bool) -> Result<bool, String> {
     let _guard = GIT.lock().unwrap();
     let upstream = git(&["rev-parse", "@{upstream}"])?;
     let wanted = crate::folder().join(WANTED);
     fs::write(&wanted, &upstream).map_err(|e| e.to_string())?;
-    let installed = install(&upstream, !drop_fixes)?;
-    if installed {
+    let ready = prepare_trial(&upstream, !drop_fixes)?;
+    if ready {
         let _ = fs::remove_file(wanted);
     }
-    Ok(installed)
+    Ok(ready)
+}
+
+#[tauri::command(async)]
+pub fn update_activate() -> Result<(), String> {
+    let _guard = GIT.lock().unwrap();
+    activate()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{download, find, git, prepare, solver_file};
+    use super::{allow_scripts, download, find, git, prepare, solver_file};
     use std::fs;
 
     #[test]
@@ -306,6 +337,16 @@ mod tests {
         assert_eq!(find("temple/../app.mjs", Some(&disk), embedded), None);
         assert_eq!(find("index.html", Some(&disk), embedded).unwrap(), b"exe");
         fs::remove_dir_all(disk).unwrap();
+    }
+
+    #[test]
+    fn only_the_scripts_written_in_the_solver_page_are_allowed() {
+        let (page, policy) = allow_scripts(b"<script type=module>1</script>");
+        let page = String::from_utf8(page).unwrap();
+        let code = page.split('"').nth(1).unwrap();
+        assert_eq!(page, format!("<script nonce=\"{code}\" type=module>1</script>"));
+        assert!(policy.ends_with(&format!("; script-src 'self' 'nonce-{code}'")));
+        assert_ne!(allow_scripts(b"").1, policy);
     }
 
     /// Con la rete: cargo test -- --ignored

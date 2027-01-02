@@ -153,7 +153,8 @@ fn main() {
             keys::hotkeys_resume,
             keys::hotkeys_set,
             solver::update_check,
-            solver::update_install,
+            solver::update_prepare,
+            solver::update_activate,
             app_update::app_check,
             app_update::app_install,
         ])
@@ -178,7 +179,9 @@ fn main() {
                 .on_navigation(|url| url.host_str() == Some("tauri.localhost"))
                 .on_new_window(|url, _| {
                     let poe2db = url.scheme() == "https" && url.host_str() == Some("poe2db.tw");
-                    if poe2db || LINKS.contains(&url.as_str()) {
+                    let mut page = url.clone();
+                    page.set_fragment(None);
+                    if poe2db || LINKS.contains(&page.as_str()) {
                         let _ = Command::new(windows_folder().join("explorer.exe")).arg(url.as_str()).spawn();
                     }
                     NewWindowResponse::Deny
